@@ -1,8 +1,16 @@
-from datetime import date
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 
 import pytest
 
-from app.assistant.when import asked_day, asked_minutes, asks_other_time, day_name
+from app.assistant.when import (
+    asked_day,
+    asked_minutes,
+    asked_start,
+    asks_other_time,
+    day_name,
+    without_clock,
+)
 
 TODAY = date(2026, 12, 30)  # çarşamba
 
@@ -67,3 +75,56 @@ def test_simdiden_baslamayan_zaman(question, other):
 def test_gun_adi_acik_yazilir():
     assert day_name(TODAY, TODAY) == "bugün"
     assert day_name(date(2027, 1, 3), TODAY) == "3 Ocak pazar günü"
+
+
+@pytest.mark.parametrize(
+    ("question", "expected"),
+    [
+        ("yarın sabah 8de konaktan ne kalkıyor", "2026-12-31 08:00"),
+        ("yarın 08:30'da ne var", "2026-12-31 08:30"),
+        ("saat 18:30'da ne geçer", "2026-12-30 18:30"),
+        ("akşam 7 buçukta otobüs var mı", "2026-12-30 19:30"),
+        ("saat 5te ne kalkıyor", "2026-12-30 17:00"),
+        ("saat 9da ne kalkıyor", "2026-12-30 21:00"),
+        ("cuma akşam ne var", "2027-01-01 18:00"),
+        ("gece 1de otobüs var mı", "2026-12-31 01:00"),
+        ("yarın 72 kaçta", None),
+        ("20 dakika içinde ne var", None),
+        ("yarın ne var", None),
+    ],
+)
+def test_sorulan_saat(question, expected):
+    now = datetime(2026, 12, 30, 14, 0, tzinfo=ZoneInfo("Europe/Istanbul"))
+    start = asked_start(question, now)
+    assert (start and f"{start:%Y-%m-%d %H:%M}") == expected
+
+
+@pytest.mark.parametrize(
+    ("question", "left"),
+    [
+        ("yarın sabah 8de konaktan ne kalkıyor", "yarın konaktan ne kalkıyor"),
+        ("saat 18:30da üçyoldan ne geçer", "üçyoldan ne geçer"),
+        ("akşam 6'da 72 var mı", "72 var mı"),
+        ("72 konaktan ne zaman kalkar", "72 konaktan ne zaman kalkar"),
+        ("sabah 72 ilk kaçta", "sabah 72 ilk kaçta"),
+    ],
+)
+def test_saat_hat_numarasi_sanilmaz(question, left):
+    now = datetime(2026, 12, 30, 14, 0, tzinfo=ZoneInfo("Europe/Istanbul"))
+    assert " ".join(without_clock(question, now).split()) == left
+
+
+@pytest.mark.parametrize(
+    ("hour", "question", "expected"),
+    [
+        (14, "gece otobüs var mı", "30 22:00"),
+        (14, "sabah ne kalkıyor", "31 07:00"),
+        (19, "akşam ne var", "30 19:00"),
+        (14, "yarın ne var", None),
+    ],
+)
+def test_gunun_bolumu_saat_sayilir(hour, question, expected):
+    now = datetime(2026, 12, 30, hour, 0, tzinfo=ZoneInfo("Europe/Istanbul"))
+    start = asked_start(question, now)
+    assert (start and f"{start:%d %H:%M}") == expected
+    assert asks_other_time(question, now.date())
