@@ -1,0 +1,315 @@
+[
+[
+"Konak İskele durağından önümüzdeki 10 dakika içinde hangi seferler geçecek?",
+"yaklasan_seferler",
+{
+"station": "Konak İskele",
+"minutes": 10
+}
+],
+[
+"bornova metrodan 20 dk içinde ne geçiyo",
+"yaklasan_seferler",
+{
+"station": "Bornova Metro",
+"minutes": 20
+}
+],
+[
+"otogardayım, birazdan kalkan bir şey var mı",
+"yaklasan_seferler",
+{
+"station": "Otogar"
+}
+],
+[
+"üçyol metroda sıradaki otobüs ne",
+"yaklasan_seferler",
+{
+"station": "Üçyol Metro"
+}
+],
+[
+"fahrettin altaydan yarım saat içinde kalkanları söyle",
+"yaklasan_seferler",
+{
+"station": "Fahrettin Altay",
+"minutes": 30
+}
+],
+[
+"karşıyaka iskele önümüzdeki bir saat",
+"yaklasan_seferler",
+{
+"station": "Karşıyaka İskele",
+"minutes": 60
+}
+],
+[
+"72 numara konaktan ne zaman geçecek",
+"yaklasan_seferler",
+{
+"station": "Konak",
+"route": "72"
+}
+],
+[
+"halkapınarda metro kaç dakika sonra",
+"yaklasan_seferler",
+{
+"station": "Halkapınar"
+}
+],
+[
+"bostanlı iskeleye bir sonraki tramvay ne zaman gelir",
+"yaklasan_seferler",
+{
+"station": "Bostanlı İskele"
+}
+],
+[
+"Evka 3'ten 15 dakikada hangi araçlar kalkıyor",
+"yaklasan_seferler",
+{
+"station": "Evka 3",
+"minutes": 15
+}
+],
+[
+"çarşıda bekliyorum şimdi ne gelir",
+"yaklasan_seferler",
+{
+"station": "Çarşı"
+}
+],
+[
+"şirinyer aktarmada 5 dakikaya otobüs var mı",
+"yaklasan_seferler",
+{
+"station": "Şirinyer Aktarma",
+"minutes": 5
+}
+],
+[
+"Konak İskele durağından hangi hatlar geçiyor?",
+"duraktan_gecen_hatlar",
+{
+"station": "Konak İskele"
+}
+],
+[
+"otogardan geçen hatları listele",
+"duraktan_gecen_hatlar",
+{
+"station": "Otogar"
+}
+],
+[
+"üçyol metroya hangi otobüsler uğruyor",
+"duraktan_gecen_hatlar",
+{
+"station": "Üçyol Metro"
+}
+],
+[
+"fahrettin altayda hangi numaralar duruyor",
+"duraktan_gecen_hatlar",
+{
+"station": "Fahrettin Altay"
+}
+],
+[
+"bostanlı iskeleden neler geçer",
+"duraktan_gecen_hatlar",
+{
+"station": "Bostanlı İskele"
+}
+],
+[
+"halkapınardan tramvay geçiyor mu",
+"duraktan_gecen_hatlar",
+{
+"station": "Halkapınar"
+}
+],
+[
+"bornova metro durağının hatları neler",
+"duraktan_gecen_hatlar",
+{
+"station": "Bornova Metro"
+}
+],
+[
+"Evka 3 durağını hangi hatlar kullanıyor",
+"duraktan_gecen_hatlar",
+{
+"station": "Evka 3"
+}
+],
+[
+"karşıyaka iskelede duran otobüsler",
+"duraktan_gecen_hatlar",
+{
+"station": "Karşıyaka İskele"
+}
+],
+[
+"gaziemir semt garajından kaç hat geçiyor",
+"duraktan_gecen_hatlar",
+{
+"station": "Gaziemir Semt Garajı"
+}
+],
+[
+"72 hattının bugünkü ilk ve son seferi ne zaman?",
+"hattin_ilk_son_seferi",
+{
+"route": "72"
+}
+],
+[
+"72 en son kaçta",
+"hattin_ilk_son_seferi",
+{
+"route": "72"
+}
+],
+[
+"metro sabah kaçta açılıyor",
+"hattin_ilk_son_seferi",
+{
+"route": "M1"
+}
+],
+[
+"M1 gece kaça kadar çalışıyor",
+"hattin_ilk_son_seferi",
+{
+"route": "M1"
+}
+],
+[
+"konak tramvayının son seferi",
+"hattin_ilk_son_seferi",
+{
+"route": "Konak Tramvayı"
+}
+],
+[
+"950 ilk otobüs kaçta",
+"hattin_ilk_son_seferi",
+{
+"route": "950"
+}
+],
+[
+"cumartesi 72 kaçta başlıyor",
+"hattin_ilk_son_seferi",
+{
+"route": "72",
+"day": "2027-01-02"
+}
+],
+[
+"yarın 950nin son seferi kaçta",
+"hattin_ilk_son_seferi",
+{
+"route": "950",
+"day": "2026-12-31"
+}
+],
+[
+"karşıyaka tramvayı kaçta bitiyor",
+"hattin_ilk_son_seferi",
+{
+"route": "Karşıyaka Tramvayı"
+}
+],
+[
+"551 gece kaçta duruyor son araba",
+"hattin_ilk_son_seferi",
+{
+"route": "551"
+}
+],
+[
+"Konak durağından Otogar durağına aktarmasız giden bir hat var mı?",
+"aktarmasiz_hatlar",
+{
+"station": "Konak",
+"destination": "Otogar"
+}
+],
+[
+"bornovadan konağa tek otobüsle gidebilir miyim",
+"aktarmasiz_hatlar",
+{
+"station": "Bornova",
+"destination": "Konak"
+}
+],
+[
+"balçovadan üçyola nasıl giderim",
+"aktarmasiz_hatlar",
+{
+"station": "Balçova",
+"destination": "Üçyol"
+}
+],
+[
+"karşıyakadan bostanlıya direkt ne var",
+"aktarmasiz_hatlar",
+{
+"station": "Karşıyaka",
+"destination": "Bostanlı"
+}
+],
+[
+"otogardan bornovaya gitmek istiyorum",
+"aktarmasiz_hatlar",
+{
+"station": "Otogar",
+"destination": "Bornova"
+}
+],
+[
+"gaziemirden konağa hangi otobüse bineyim",
+"aktarmasiz_hatlar",
+{
+"station": "Gaziemir",
+"destination": "Konak"
+}
+],
+[
+"evka 3 konak arası direkt hat",
+"aktarmasiz_hatlar",
+{
+"station": "Evka 3",
+"destination": "Konak"
+}
+],
+[
+"bucadayım konağa geçeceğim ne bineyim",
+"aktarmasiz_hatlar",
+{
+"station": "Buca",
+"destination": "Konak"
+}
+],
+[
+"konağa gidicem halkapınardan ne kalkıyor",
+"aktarmasiz_hatlar",
+{
+"station": "Halkapınar",
+"destination": "Konak"
+}
+],
+[
+"narlıdereden alsancağa araç var mı",
+"aktarmasiz_hatlar",
+{
+"station": "Narlıdere",
+"destination": "Alsancak"
+}
+]
+]

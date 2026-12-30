@@ -1,0 +1,226 @@
+[
+[
+"alaybeyden 20 dakika içinde hangi tramvaylar geçecek",
+"yaklasan_seferler",
+{
+"station": "Alaybey",
+"minutes": 20
+}
+],
+[
+"Üçkuyular İskele'deyim yakında otobüs gelir mi",
+"yaklasan_seferler",
+{
+"station": "Üçkuyular İskele"
+}
+],
+[
+"168 otogardan ne zaman kalkıyor",
+"yaklasan_seferler",
+{
+"station": "Otogar",
+"route": "168"
+}
+],
+[
+"bornova metroda beklerken 45 dk içinde ne gelir",
+"yaklasan_seferler",
+{
+"station": "Bornova Metro",
+"minutes": 45
+}
+],
+[
+"halkapınar metrodan en yakın saatte kalkan otobüs",
+"yaklasan_seferler",
+{
+"station": "Halkapınar Metro"
+}
+],
+[
+"şirinyer aktarmaya kaç dakika sonra otobüs gelecek",
+"yaklasan_seferler",
+{
+"station": "Şirinyer Aktarma"
+}
+],
+[
+"çiğli belediyeden önümüzdeki yarım saatte ne geçer",
+"yaklasan_seferler",
+{
+"station": "Çiğli Belediye",
+"minutes": 30
+}
+],
+[
+"buca heykelde şimdi sırada ne var",
+"yaklasan_seferler",
+{
+"station": "Buca Heykel"
+}
+],
+[
+"alaybeyden hangi hatlar geçiyor",
+"duraktan_gecen_hatlar",
+{
+"station": "Alaybey"
+}
+],
+[
+"çiğli belediye durağına hangi otobüsler geliyor",
+"duraktan_gecen_hatlar",
+{
+"station": "Çiğli Belediye"
+}
+],
+[
+"buca heykelden geçen otobüs numaraları",
+"duraktan_gecen_hatlar",
+{
+"station": "Buca Heykel"
+}
+],
+[
+"şirinyer aktarmadan geçen tüm hatlar",
+"duraktan_gecen_hatlar",
+{
+"station": "Şirinyer Aktarma"
+}
+],
+[
+"otogar durağını kullanan otobüsler hangileri",
+"duraktan_gecen_hatlar",
+{
+"station": "Otogar"
+}
+],
+[
+"konak iskelede hangi tramvay duruyor",
+"duraktan_gecen_hatlar",
+{
+"station": "Konak İskele"
+}
+],
+[
+"üçkuyular iskelenin hatlarını söyler misin",
+"duraktan_gecen_hatlar",
+{
+"station": "Üçkuyular İskele"
+}
+],
+[
+"104 kaçta başlıyo kaçta bitiyo",
+"hattin_ilk_son_seferi",
+{
+"route": "104"
+}
+],
+[
+"690ın ilk ve son saatleri",
+"hattin_ilk_son_seferi",
+{
+"route": "690"
+}
+],
+[
+"121 gece en geç kaçta var",
+"hattin_ilk_son_seferi",
+{
+"route": "121"
+}
+],
+[
+"metro en erken kaçta",
+"hattin_ilk_son_seferi",
+{
+"route": "M1"
+}
+],
+[
+"yarın 470 ilk sefer ne zaman",
+"hattin_ilk_son_seferi",
+{
+"route": "470",
+"day": "2026-12-31"
+}
+],
+[
+"karşıyaka tramvayının ilk seferi",
+"hattin_ilk_son_seferi",
+{
+"route": "Karşıyaka Tramvayı"
+}
+],
+[
+"200 numara pazar günü kaça kadar var",
+"hattin_ilk_son_seferi",
+{
+"route": "200",
+"day": "2027-01-03"
+}
+],
+[
+"alaybeyden mavişehire nasıl geçerim",
+"aktarmasiz_hatlar",
+{
+"station": "Alaybey",
+"destination": "Mavişehir"
+}
+],
+[
+"otogardayım bornovaya geçmem lazım",
+"aktarmasiz_hatlar",
+{
+"station": "Otogar",
+"destination": "Bornova"
+}
+],
+[
+"çiğliden konağa direkt otobüs varmı",
+"aktarmasiz_hatlar",
+{
+"station": "Çiğli",
+"destination": "Konak"
+}
+],
+[
+"narlıdereden üçyola metro gidiyor mu",
+"aktarmasiz_hatlar",
+{
+"station": "Narlıdere",
+"destination": "Üçyol"
+}
+],
+[
+"halkapınar bornova arasında hangi hat çalışır",
+"aktarmasiz_hatlar",
+{
+"station": "Halkapınar",
+"destination": "Bornova"
+}
+],
+[
+"buca heykelden konağa tek vesait",
+"aktarmasiz_hatlar",
+{
+"station": "Buca Heykel",
+"destination": "Konak"
+}
+],
+[
+"karşıyakaya bostanlıdan ne ile gidilir",
+"aktarmasiz_hatlar",
+{
+"station": "Bostanlı",
+"destination": "Karşıyaka"
+}
+],
+[
+"evka 3ten fahrettin altaya metroyla direkt gidilir mi",
+"aktarmasiz_hatlar",
+{
+"station": "Evka 3",
+"destination": "Fahrettin Altay"
+}
+]
+]

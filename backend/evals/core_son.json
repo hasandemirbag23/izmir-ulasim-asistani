@@ -1,0 +1,298 @@
+[
+[
+"Mavişehir'de duruyorum ne zaman tramvay var",
+"yaklasan_seferler",
+{
+"station": "Mavişehir"
+}
+],
+[
+"bana egekent aktarmadan kalkacak otobüsleri göster",
+"yaklasan_seferler",
+{
+"station": "Egekent Aktarma"
+}
+],
+[
+"40 dk içinde evka 3ten ne kalkar",
+"yaklasan_seferler",
+{
+"station": "Evka 3",
+"minutes": 40
+}
+],
+[
+"şu an hilalden geçen araç ne zaman",
+"yaklasan_seferler",
+{
+"station": "Hilal"
+}
+],
+[
+"Halkapınar Metro 2 saat içindeki seferler",
+"yaklasan_seferler",
+{
+"station": "Halkapınar Metro",
+"minutes": 120
+}
+],
+[
+"gaziemir semt garajında sırada hangi otobüs var",
+"yaklasan_seferler",
+{
+"station": "Gaziemir Semt Garajı"
+}
+],
+[
+"karşıyaka iskeleden 10 dakka sonra otobüs var mı",
+"yaklasan_seferler",
+{
+"station": "Karşıyaka İskele",
+"minutes": 10
+}
+],
+[
+"bozyakaya otobüs kaç dakikaya gelir",
+"yaklasan_seferler",
+{
+"station": "Bozyaka"
+}
+],
+[
+"tınaztepedeyim ilk gelecek otobüs hangisi",
+"yaklasan_seferler",
+{
+"station": "Tınaztepe"
+}
+],
+[
+"çiğli aktarma merkezinden bir saat içinde neler var",
+"yaklasan_seferler",
+{
+"station": "Çiğli Aktarma Merkezi",
+"minutes": 60
+}
+],
+[
+"mavişehirden hangi hatlar geçer",
+"duraktan_gecen_hatlar",
+{
+"station": "Mavişehir"
+}
+],
+[
+"egekent aktarmadan hangi numaralı otobüsler kalkıyor",
+"duraktan_gecen_hatlar",
+{
+"station": "Egekent Aktarma"
+}
+],
+[
+"Halkapınar Metro'dan geçenler",
+"duraktan_gecen_hatlar",
+{
+"station": "Halkapınar Metro"
+}
+],
+[
+"hilal durağında hangi hat var",
+"duraktan_gecen_hatlar",
+{
+"station": "Hilal"
+}
+],
+[
+"bozyaka durağının otobüsleri hangileri",
+"duraktan_gecen_hatlar",
+{
+"station": "Bozyaka"
+}
+],
+[
+"çiğli aktarma merkezine uğrayan hatlar",
+"duraktan_gecen_hatlar",
+{
+"station": "Çiğli Aktarma Merkezi"
+}
+],
+[
+"tınaztepeden kalkan hatları sırala",
+"duraktan_gecen_hatlar",
+{
+"station": "Tınaztepe"
+}
+],
+[
+"konak iskele hangi hatlara hizmet veriyor",
+"duraktan_gecen_hatlar",
+{
+"station": "Konak İskele"
+}
+],
+[
+"evka 3te hangi otobüsler durur",
+"duraktan_gecen_hatlar",
+{
+"station": "Evka 3"
+}
+],
+[
+"üçkuyular iskeleden kaç hat geçer",
+"duraktan_gecen_hatlar",
+{
+"station": "Üçkuyular İskele"
+}
+],
+[
+"202 numaralı otobüs ilk kaçta kalkıyor",
+"hattin_ilk_son_seferi",
+{
+"route": "202"
+}
+],
+[
+"285 son sefer",
+"hattin_ilk_son_seferi",
+{
+"route": "285"
+}
+],
+[
+"168in ilk seferi",
+"hattin_ilk_son_seferi",
+{
+"route": "168"
+}
+],
+[
+"Konak Tramvayı bugün kaçta başladı",
+"hattin_ilk_son_seferi",
+{
+"route": "Konak Tramvayı"
+}
+],
+[
+"metronun son seferi kaçta",
+"hattin_ilk_son_seferi",
+{
+"route": "M1"
+}
+],
+[
+"390 akşam kaçta bitiyor",
+"hattin_ilk_son_seferi",
+{
+"route": "390"
+}
+],
+[
+"pazar günü 202 ilk kaçta kalkar",
+"hattin_ilk_son_seferi",
+{
+"route": "202",
+"day": "2027-01-03"
+}
+],
+[
+"285 numara sabahın kaçında başlıyor",
+"hattin_ilk_son_seferi",
+{
+"route": "285"
+}
+],
+[
+"M1 yarın ilk sefer",
+"hattin_ilk_son_seferi",
+{
+"route": "M1",
+"day": "2026-12-31"
+}
+],
+[
+"390 hattı gece son araç saati",
+"hattin_ilk_son_seferi",
+{
+"route": "390"
+}
+],
+[
+"mavişehirden alaybeye tek araçla gidilir mi",
+"aktarmasiz_hatlar",
+{
+"station": "Mavişehir",
+"destination": "Alaybey"
+}
+],
+[
+"bozyakadan konağa ne gider",
+"aktarmasiz_hatlar",
+{
+"station": "Bozyaka",
+"destination": "Konak"
+}
+],
+[
+"çiğliden karşıyakaya hangi hat var",
+"aktarmasiz_hatlar",
+{
+"station": "Çiğli",
+"destination": "Karşıyaka"
+}
+],
+[
+"gaziemirdeyim otogara nasıl giderim",
+"aktarmasiz_hatlar",
+{
+"station": "Gaziemir",
+"destination": "Otogar"
+}
+],
+[
+"evka 3ten halkapınar metroya direkt gidiyor mu",
+"aktarmasiz_hatlar",
+{
+"station": "Evka 3",
+"destination": "Halkapınar Metro"
+}
+],
+[
+"bornovaya gitçem buca tarafından aktarmasız var mı",
+"aktarmasiz_hatlar",
+{
+"station": "Buca",
+"destination": "Bornova"
+}
+],
+[
+"tınaztepe konak arası otobüs",
+"aktarmasiz_hatlar",
+{
+"station": "Tınaztepe",
+"destination": "Konak"
+}
+],
+[
+"üçkuyulardan balçovaya otobüs lazım",
+"aktarmasiz_hatlar",
+{
+"station": "Üçkuyular",
+"destination": "Balçova"
+}
+],
+[
+"hilalden üçyola metro",
+"aktarmasiz_hatlar",
+{
+"station": "Hilal",
+"destination": "Üçyol"
+}
+],
+[
+"fahrettin altaydan narlıdereye metroyla gidilir mi",
+"aktarmasiz_hatlar",
+{
+"station": "Fahrettin Altay",
+"destination": "Narlıdere"
+}
+]
+]
