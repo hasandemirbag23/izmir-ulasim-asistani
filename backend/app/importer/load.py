@@ -236,7 +236,8 @@ class _Loader:
                     services[r["service_id"]],
                     shapes.get(r.get("shape_id", "")),
                     int(r.get("direction_id") or 0),
-                    (r.get("trip_headsign") or "").strip() or stop_names[last[trip_id][1]],
+                    ((r.get("trip_headsign") or "").strip() or stop_names[last[trip_id][1]])
+                    .removesuffix(" Son Durak"),
                     first[trip_id][1],
                     last[trip_id][0],
                 )

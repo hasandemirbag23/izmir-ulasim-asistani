@@ -31,6 +31,11 @@ def to_datetime(day: date, secs: int) -> datetime:
     return (day_start(day).astimezone(UTC) + timedelta(seconds=secs)).astimezone(ISTANBUL)
 
 
+def wait_minutes(now: datetime, departs_at: datetime) -> int:
+    """Ekrandaki saatlerin farkı: 13:32:50'de bakan kişi için 13:34:10, "2 dakika sonra"dır."""
+    return int(departs_at.timestamp() // 60 - now.timestamp() // 60)
+
+
 def service_windows(now: datetime, minutes: int) -> list[ServiceWindow]:
     """[now, now + minutes] aralığına denk gelebilecek servis günleri: dün, bugün, yarın."""
     today = now.astimezone(ISTANBUL).date()

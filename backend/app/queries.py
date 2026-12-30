@@ -17,7 +17,23 @@ from .models import (
     StationSummary,
     StopPoint,
 )
-from .service_time import service_windows, to_datetime
+from .service_time import service_windows, to_datetime, wait_minutes
+
+# f adlı istasyondan geçen hatların özeti.
+_ROUTES_OF_F = """
+CROSS JOIN LATERAL (
+    SELECT coalesce(array_agg(DISTINCT r.route_type), '{}') AS route_types,
+           coalesce(array_agg(DISTINCT r.label), '{}') AS routes
+    FROM routes r
+    WHERE r.id IN (
+        SELECT t.route_id
+        FROM stops p
+        JOIN stop_times st ON st.stop_id = p.id
+        JOIN trips t ON t.id = st.trip_id
+        WHERE p.station_id = f.id
+    )
+) r
+"""
 
 # Sıralama: tam eşleşme, adın başı, adın içi, en son yazım benzerliği.
 _SEARCH_STATIONS = """
@@ -37,19 +53,43 @@ found AS (
 )
 SELECT f.id, f.name, f.lat, f.lon, r.route_types, r.routes
 FROM found f
-CROSS JOIN LATERAL (
-    SELECT coalesce(array_agg(DISTINCT r.route_type), '{}') AS route_types,
-           coalesce(array_agg(DISTINCT r.label), '{}') AS routes
-    FROM routes r
-    WHERE r.id IN (
-        SELECT t.route_id
-        FROM stops p
-        JOIN stop_times st ON st.stop_id = p.id
-        JOIN trips t ON t.id = st.trip_id
-        WHERE p.station_id = f.id
-    )
-) r
+""" + _ROUTES_OF_F + """
 ORDER BY f.exact DESC, f.prefix DESC, f.contains DESC, f.score DESC, f.stop_count DESC, f.id
+"""
+
+# Verilen biçimlerden listede önce gelen kazanır: yazıldığı gibi, sonra eksiz halleri.
+_STATIONS_BY_NAME = """
+WITH ranked AS (
+    SELECT s.id, s.name, s.lat, s.lon, array_position(%(names)s::text[], s.search_name) AS rank
+    FROM stations s
+    WHERE s.search_name = ANY(%(names)s::text[])
+),
+found AS (SELECT * FROM ranked WHERE rank = (SELECT min(rank) FROM ranked))
+SELECT f.id, f.name, f.lat, f.lon, r.route_types, r.routes
+FROM found f
+""" + _ROUTES_OF_F + """
+ORDER BY cardinality(r.routes) DESC, f.id
+"""
+
+_EXISTING_STATION_NAMES = """
+SELECT DISTINCT search_name FROM stations WHERE search_name = ANY(%(names)s::text[])
+"""
+
+_ROUTES_BY_LABEL = """
+WITH ranked AS (
+    SELECT r.id, r.label, r.long_name, r.route_type, r.color,
+           array_position(%(names)s::text[], normalize_tr(r.label)) AS rank
+    FROM routes r
+    WHERE normalize_tr(r.label) = ANY(%(names)s::text[])
+)
+SELECT id, label, long_name, route_type, color FROM ranked
+WHERE rank = (SELECT min(rank) FROM ranked)
+ORDER BY id
+"""
+
+_ROUTES_BY_TYPE = """
+SELECT id, label, long_name, route_type, color FROM routes
+WHERE route_type = %(type)s ORDER BY id
 """
 
 _STATION_STOPS = "SELECT id, name, lat, lon FROM stops WHERE station_id = %(station)s ORDER BY id"
@@ -180,6 +220,26 @@ def search_stations(db: Database, text: str, limit: int = 10) -> list[StationSum
     return [StationSummary(**row) for row in rows]
 
 
+def stations_by_name(db: Database, names: list[str]) -> list[StationSummary]:
+    rows = db.fetch("durak_ada_gore", _STATIONS_BY_NAME, {"names": names})
+    return [StationSummary(**row) for row in rows]
+
+
+def existing_station_names(db: Database, names: list[str]) -> list[str]:
+    rows = db.fetch("durak_adi_var_mi", _EXISTING_STATION_NAMES, {"names": names})
+    return [row["search_name"] for row in rows]
+
+
+def routes_by_label(db: Database, names: list[str]) -> list[RouteSummary]:
+    rows = db.fetch("hat_ada_gore", _ROUTES_BY_LABEL, {"names": names})
+    return [RouteSummary(**row) for row in rows]
+
+
+def routes_by_type(db: Database, route_type: int) -> list[RouteSummary]:
+    rows = db.fetch("hat_ture_gore", _ROUTES_BY_TYPE, {"type": route_type})
+    return [RouteSummary(**row) for row in rows]
+
+
 def get_station(db: Database, station_id: int) -> StationDetail | None:
     stops = db.fetch("istasyon_duraklari", _STATION_STOPS, {"station": station_id})
     if not stops:
@@ -226,8 +286,8 @@ def upcoming_departures(
             route=row["label"],
             route_type=row["route_type"],
             headsign=row["headsign"],
-            departs_at=to_datetime(row["day"], row["departure_secs"]),
-            wait_minutes=row["wait_secs"] // 60,
+            departs_at=(departs_at := to_datetime(row["day"], row["departure_secs"])),
+            wait_minutes=wait_minutes(now, departs_at),
         )
         for row in rows
     ]
@@ -236,6 +296,11 @@ def upcoming_departures(
 def search_routes(db: Database, text: str, limit: int = 10) -> list[RouteSummary]:
     rows = db.fetch("hat_ara", _SEARCH_ROUTES, {"text": text, "limit": limit})
     return [RouteSummary(**row) for row in rows]
+
+
+def route_summary(db: Database, route_id: int) -> RouteSummary | None:
+    rows = db.fetch("hat", _ROUTE, {"route": route_id})
+    return RouteSummary(**rows[0]) if rows else None
 
 
 def route_spans(db: Database, route_id: int, day: date) -> list[ServiceSpan]:
@@ -254,8 +319,8 @@ def route_spans(db: Database, route_id: int, day: date) -> list[ServiceSpan]:
 
 
 def get_route(db: Database, route_id: int, day: date) -> RouteDetail | None:
-    route = db.fetch("hat", _ROUTE, {"route": route_id})
-    if not route:
+    route = route_summary(db, route_id)
+    if route is None:
         return None
     spans = {span.direction: span for span in route_spans(db, route_id, day)}
     directions = []
@@ -271,7 +336,7 @@ def get_route(db: Database, route_id: int, day: date) -> RouteDetail | None:
                 today=spans.get(row["direction"]),
             )
         )
-    return RouteDetail(**route[0], day=day, directions=directions)
+    return RouteDetail(**route.model_dump(), day=day, directions=directions)
 
 
 def direct_routes(db: Database, origin_id: int, destination_id: int) -> list[DirectRoute]:

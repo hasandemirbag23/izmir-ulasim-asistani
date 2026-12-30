@@ -2,15 +2,11 @@
 
 import logging
 import time
-from contextvars import ContextVar
 
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
 logger = logging.getLogger("app.db")
-
-# İstek başına çalışan sorgular: (ad, milisaniye). Sohbet ekranı süreyi buradan gösterir.
-query_log: ContextVar[list[tuple[str, float]] | None] = ContextVar("query_log", default=None)
 
 
 class Database:
@@ -41,6 +37,19 @@ class Database:
             rows = conn.execute(query, params).fetchall()
             elapsed = (time.perf_counter() - started) * 1000
         logger.info("sorgu=%s sure=%.1fms satir=%d", name, elapsed, len(rows))
-        if (log := query_log.get()) is not None:
-            log.append((name, elapsed))
+        return rows
+
+
+class TimedDatabase:
+    """Bir sohbet isteğinde çalışan sorguları ve sürelerini biriktirir."""
+
+    def __init__(self, db: Database) -> None:
+        self._db = db
+        self.queries: list[dict] = []
+
+    def fetch(self, name: str, query: str, params: dict | None = None) -> list[dict]:
+        started = time.perf_counter()
+        rows = self._db.fetch(name, query, params)
+        elapsed = (time.perf_counter() - started) * 1000
+        self.queries.append({"name": name, "ms": round(elapsed, 1), "rows": len(rows)})
         return rows
