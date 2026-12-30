@@ -129,6 +129,8 @@ sequenceDiagram
    Birden fazla durak uyuyorsa asistan seçim yapmaz, hangisi olduğunu sorar. Süre ("bir buçuk saat")
    gün ve saat ("yarın sabah 8'de") da modelin çıkardığı değerle yetinilmeyip sorudan okunur.
 3. **Hesaplama.** Cevap index'li SQL sorgularından gelir ve modelin cümlesi beklenmeden ekrana konur.
+   "Nasıl giderim" sorularında önerilen yol haritada da çizilir: biniş, aktarma ve iniş durakları
+   adlarıyla, her araç kendi renginde, yürünecek bölüm kesikli.
 4. **Anlatma.** Model yalnızca bu sonucu cümleye çevirir.
 5. **Denetim.** Cümledeki saatler, sayılar, hatlar ve adlar sonuçta yoksa ya da yanlış hatta
    bağlanmışsa cümle atılır, yerine koddan üretilen doğru cümle gösterilir.
@@ -170,6 +172,9 @@ dille yazılmış, geliştirmede hiç kullanılmamış 20 soruda sonuç **15/20*
 daha yakın olan sayı budur. Şartnamedeki dört soru tipi serbest dille ve daha önce sorulmamış
 sorularla ölçüldüğünde sonuç önce 32/42 çıktı. Adlar modelden önce bulunmaya başlayınca iki yeni
 sette ilk denemede 33/40 ve 26/30 oldu; görülen hatalar sonradan düzeltildi.
+
+Son sürümde aynı 300 soru yeniden sorulduğunda sonuç 298/300 çıktı. Sorular artık görülmüş olduğu
+için bu bir başarı ölçüsü değil, sonradan eklenenlerin eskiyi bozmadığının kontrolüdür.
 
 Yöntem, soru setleri ve hatalar: [backend/evals/README.md](backend/evals/README.md).
 
@@ -281,13 +286,15 @@ Testler kendi geçici veritabanını kurup siler, uygulamanın verisine dokunmaz
 - **Verinin süresi.** ESHOT tarifesi 13 Şubat 2027'ye kadar geçerlidir. Sonrasında veri yeniden
   indirilmelidir; süresi dolunca ana sayfada uyarı çıkar.
 - **Günlük dil.** Dolaylı sorularda ("Bavulla bineceğim, körüklü otobüs mü?") asistan bilmediğini
-  söylemek yerine bazen durak sorar. 300 soruluk ölçümde 3 soruda gidiş yönünü ters anladı.
+  söylemek yerine bazen durak sorar.
 - **Semtler durak adından bulunur.** "Buca", adı "Buca" ile başlayan duraklar demektir; veride
   semt sınırı yoktur. Hat bulunamazsa bu durakların 500 metre çevresine de bakılır, semtin daha
   uzaktaki başka adlı durakları hesaba katılmaz.
 - **En çok bir aktarma.** Aktarmasız hat varsa yalnızca onlar söylenir. Yoksa tek aktarmayla en
   erken varış aranır; aktarma için en çok 300 metre (kuş uçuşu) yürünür. İki aktarma aranmaz.
 - **İZBAN ve vapur yoktur.** Kullanılan üç kaynakta yer almazlar.
+- **Metro ve tramvay çizgisi.** Bu iki kaynakta güzergâh çizgisi (`shapes.txt`) yayımlanmıyor.
+  Haritada otobüsler gerçek yolu izler, metro ve tramvayda duraklar düz çizgiyle birleştirilir.
 - **Aynı adlı duraklar.** Adı ve hatları aynı olan bazı duraklar listede ayırt edilemez, yalnızca
   haritada ayrılır.
 - **Harita zemini** internet ister. Diğer her şey kurulumdan sonra çevrimdışı çalışır.

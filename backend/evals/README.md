@@ -60,6 +60,16 @@ seferlerini listeledi. Hiçbirinde bilgi uydurmadı.
 Bu düzeltmelerden sonra ilk iki set yeniden soruldu: 199/200 ve 295/300. Bunlar yalnızca
 bozulma kontrolüdür, sorular artık görülmüş olduğu için başarı ölçüsü sayılmaz.
 
+Takip soruları, aktarmalı yol ve yazım düzeltmesi eklendikten sonra aynı kontrol tekrarlandı:
+
+| Set | Önceki | Son sürüm |
+|---|---|---|
+| `questions_300.json` | 295/300 | 298/300 |
+| `gunluk_dil.json` | 150/160 | 146/160 |
+
+300 sorunun 43'ünde asistan hangi durağın kastedildiğini sordu. Günlük dilde sonuç 4 soru geriledi;
+kalan 14 hatanın 6'sında durak sorması gerekirken bilginin veride olmadığını söylüyor.
+
 ## 4. Semt adları
 
 Yukarıdaki setlerde durakların tam adı kullanılmıştı. Gerçek bir kullanıcı "balçovadan narlıdereye
@@ -67,7 +77,8 @@ nasıl giderim" diye sorunca asistan, metro bu iki semti bağladığı halde "ha
 semt değil, o adı taşıyan tek durak sanmıştı. Ölçümler bu hatayı gösterememişti.
 
 Düzeltmeden sonra elle yazılmış 20 soru (`semt.json`; ilk ölçümde 11/20, kalan 9'unda gereksiz yere
-durak sordu) ve durak adlarından rastgele üretilen 40 soru doğru cevaplandı. `semt.json` düzeltme
+durak sordu) ve durak adlarından rastgele üretilen 40 soru doğru cevaplandı. Son sürümde 40 sorunun
+39'u doğru, birinde ("Çamtepe") hangi durak olduğunu soruyor. `semt.json` düzeltme
 sırasında kullanıldı, 40 soru da belli kalıplardan üretildi; bu sonuçlar gerçek kullanımdaki
 başarıyı göstermez.
 
