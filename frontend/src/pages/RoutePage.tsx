@@ -24,7 +24,13 @@ function RouteView({ id }: { id: string | undefined }) {
         direction
           ? {
               points: direction.stops.map((stop) => ({ ...stop, id: stop.station_id })),
-              line: direction.shape ?? direction.stops.map((s): [number, number] => [s.lat, s.lon]),
+              lines: [
+                {
+                  points:
+                    direction.shape ?? direction.stops.map((s): [number, number] => [s.lat, s.lon]),
+                  color: kind.color,
+                },
+              ],
               color: kind.color,
             }
           : null,

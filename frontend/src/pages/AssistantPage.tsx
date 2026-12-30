@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import type { StationDetail } from '../api'
 import { useChat } from '../chat/ChatContext'
+import { journeyOnMap } from '../map/journey'
 import { useMapContent } from '../map/MapContext'
 import { useApi } from '../useApi'
 import { AnswerView } from '../components/AnswerView'
@@ -26,14 +27,18 @@ export function AssistantPage() {
   const stationId = last?.result?.station_id
   const station = useApi<StationDetail>(stationId ? `/api/stations/${stationId}` : null)
   const options = last?.options
+  const result = last?.result
+  const rides = result && 'rides' in result ? result.rides : undefined
   useMapContent(
     useMemo(() => {
       const places = options?.filter((option) => 'lat' in option)
       if (places?.length) {
         return { points: places, color: '#0b3c5d', large: true, numbered: true }
       }
+      const journey = rides && journeyOnMap(rides)
+      if (journey) return journey
       return station.data ? { points: [station.data], color: '#0b3c5d', large: true } : null
-    }, [options, station.data]),
+    }, [options, rides, station.data]),
   )
 
   const submit = (event: FormEvent) => {

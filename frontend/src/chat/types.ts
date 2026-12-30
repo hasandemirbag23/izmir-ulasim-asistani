@@ -1,6 +1,7 @@
 import type {
   Departure,
   DirectRoute,
+  Ride,
   RouteSummary,
   ServiceSpan,
   StationRoute,
@@ -21,8 +22,8 @@ export type ChatResult = ResultBase &
     | { kind: 'departures'; departures: Departure[]; total: number }
     | { kind: 'routes'; routes: StationRoute[] }
     | { kind: 'spans'; day: string; spans: ServiceSpan[] }
-    | { kind: 'direct'; routes: DirectRoute[] }
-    | { kind: 'transfer'; paths: Transfer[] }
+    | { kind: 'direct'; routes: DirectRoute[]; rides: Ride[] }
+    | { kind: 'transfer'; paths: Transfer[]; rides: Ride[] }
     | { kind: 'itinerary'; directions: { headsign: string; stops: string[] }[] }
   )
 

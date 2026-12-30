@@ -34,29 +34,39 @@ export default function MapView() {
 
   useEffect(() => {
     if (!map.current || !content || content.points.length === 0) return
-    const { points, line, color, large, numbered } = content
+    const { points, lines = [], color, large, numbered } = content
     const layer = L.layerGroup().addTo(map.current)
-    if (line) {
-      L.polyline(line, { color: '#fff', weight: 9 }).addTo(layer)
-      L.polyline(line, { color, weight: 5 }).addTo(layer)
+    for (const line of lines) {
+      L.polyline(line.points, { color: '#fff', weight: 9 }).addTo(layer)
+      L.polyline(line.points, {
+        color: line.color,
+        weight: 5,
+        dashArray: line.dashed ? '1 9' : undefined,
+      }).addTo(layer)
     }
     for (const [index, point] of points.entries()) {
       const label = document.createElement('span') // ad HTML olarak yorumlanmaz
-      label.textContent = numbered ? String(index + 1) : point.name
+      label.textContent = numbered ? String(index + 1) : (point.label ?? point.name)
       L.circleMarker([point.lat, point.lon], {
-        radius: large ? 9 : 5,
-        color,
+        radius: large || point.label ? 9 : 5,
+        color: point.color ?? color,
         weight: 3,
         fillColor: '#fff',
         fillOpacity: 1,
       })
-        .bindTooltip(label, { direction: 'top', permanent: numbered || (large && points.length === 1) })
+        .bindTooltip(label, {
+          direction: 'top',
+          permanent: numbered || point.label !== undefined || (large && points.length === 1),
+        })
         .on('click', () => navigate(`/durak/${point.id}`))
         .addTo(layer)
     }
     map.current.invalidateSize()
     map.current.fitBounds(
-      points.map((p): L.LatLngTuple => [p.lat, p.lon]),
+      [
+        ...points.map((p): L.LatLngTuple => [p.lat, p.lon]),
+        ...lines.flatMap((line) => line.points),
+      ],
       { padding: [36, 36], maxZoom: 16, animate: false },
     )
     return () => void layer.remove()

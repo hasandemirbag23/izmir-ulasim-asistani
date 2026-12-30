@@ -72,6 +72,14 @@ export interface DirectRoute {
   destination: string | null
 }
 
+/** Bir hatta binilen duraktan inilen durağa kadar olan bölüm. */
+export interface Ride {
+  route: string
+  route_type: number
+  stops: { station_id: number; name: string; lat: number; lon: number }[]
+  line: [number, number][]
+}
+
 /** Aktarmalı yolculuğun tek araçla gidilen parçası. */
 export interface Leg {
   route_id: number

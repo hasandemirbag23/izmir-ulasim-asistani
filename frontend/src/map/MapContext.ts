@@ -5,11 +5,19 @@ export interface MapPoint {
   name: string
   lat: number
   lon: number
+  label?: string // haritada hep görünen yazı: "Biniş: Balçova"
+  color?: string
+}
+
+export interface MapLine {
+  points: [number, number][]
+  color: string
+  dashed?: boolean // yürünecek bölüm
 }
 
 export interface MapContent {
   points: MapPoint[]
-  line?: [number, number][]
+  lines?: MapLine[]
   color: string
   numbered?: boolean // noktalar listedeki sıra numarasıyla etiketlenir
   large?: boolean // tek durak ya da arama sonucu: büyük nokta
