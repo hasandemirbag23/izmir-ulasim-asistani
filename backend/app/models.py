@@ -104,6 +104,17 @@ class DirectRoute(BaseModel):
     # Semt adıyla sorulduysa binilecek ve inilecek durakların adları.
     origin: str | None = None
     destination: str | None = None
+    origin_id: int | None = None
+    destination_id: int | None = None
+
+
+class Ride(BaseModel):
+    """Bir hatta binilen duraktan inilen durağa kadar olan bölüm, haritada çizmek için."""
+
+    route: str
+    route_type: int
+    stops: list[RouteStop]
+    line: list[tuple[float, float]]
 
 
 class Leg(BaseModel):
@@ -114,6 +125,7 @@ class Leg(BaseModel):
     route_type: int
     origin_id: int
     origin: str
+    destination_id: int
     destination: str
     departs_at: datetime
     arrives_at: datetime

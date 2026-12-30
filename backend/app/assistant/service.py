@@ -15,7 +15,7 @@ from pydantic import AwareDatetime, BaseModel, Field
 
 from .. import queries
 from ..db import Database, TimedDatabase
-from ..models import ItineraryDirection, Place, RouteSummary, StationSummary
+from ..models import ItineraryDirection, Place, Ride, RouteSummary, StationSummary
 from ..service_time import wait_minutes
 from ..text import (
     ground_name,
@@ -792,7 +792,8 @@ class _Conversation:
                     return self._between_areas(call)
                 call.best_station_id, call.best_route_id = call.station_id, found[0].route_id
                 return answers.direct_routes(call.station, call.destination, found), _result(
-                    "direct", call, routes=found
+                    "direct", call, routes=found,
+                    rides=self._rides((found[0].route_id, call.station_id, call.destination_id)),
                 )
 
     def _between_areas(self, call: Call) -> tuple[Facts, dict]:
@@ -830,8 +831,14 @@ class _Conversation:
         call.best_station_id = next((p.id for p in stops if p.name == best.origin), None)
         call.best_route_id = best.route_id
         return answers.routes_between_areas(call.station, call.destination, found), _result(
-            "direct", call, routes=found
+            "direct", call, routes=found,
+            rides=self._rides((best.route_id, best.origin_id, best.destination_id)),
         )
+
+    def _rides(self, *parts: tuple[int, int, int]) -> list[Ride]:
+        """Önerilen yolun haritada çizilecek parçaları: (hat, biniş, iniş)."""
+        found = [queries.ride(self._db, *part) for part in parts]
+        return [ride for ride in found if ride]
 
     def _with_transfer(
         self, call: Call, areas: list[list[Place]], around: list[list[int]]
@@ -851,11 +858,14 @@ class _Conversation:
         )
         if not found:
             return None
-        first = found[0].first
+        first, second = found[0].first, found[0].second
         call.best_station_id, call.best_route_id = first.origin_id, first.route_id
         day = day_name(first.departs_at.date(), self._now.date())
         return answers.transfer(call.station, call.destination, found[0], day), _result(
-            "transfer", call, paths=found
+            "transfer", call, paths=found,
+            rides=self._rides(
+                *((leg.route_id, leg.origin_id, leg.destination_id) for leg in (first, second))
+            ),
         )
 
     def _ask_which(self, slot: Slot, name: str, linked: set[int]) -> None:

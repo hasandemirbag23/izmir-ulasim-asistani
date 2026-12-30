@@ -595,3 +595,13 @@ def test_aktarmasiz_hat_varken_yok_denemez():
     for wrong in ("Aktarmasız hat yok.", "Bir aktarmayla gidebilirsiniz."):
         with pytest.raises(UnsupportedText):
             list(verified_stream(facts, [wrong]))
+
+
+def test_bulunan_yol_haritaya_verilir(db):
+    model = FakeModel("aktarmasiz_hatlar", baslangic="Çarşı", varis="Adalar")
+    rides = ask(db, model, "çarşıdan adalara nasıl giderim")["result"]["rides"]
+    assert [[s["name"] for s in r["stops"]] for r in rides] == [
+        ["Çarşı", "Şehir Garı"],
+        ["Rıhtım", "Adalar"],
+    ]
+    assert len(rides[0]["line"]) == 2  # çizgisi olmayan hatta duraklar birleştirilir

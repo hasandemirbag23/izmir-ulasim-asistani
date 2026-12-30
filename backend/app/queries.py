@@ -3,12 +3,14 @@
 from datetime import date, datetime, timedelta
 
 from .db import Database
+from .geometry import part_between
 from .models import (
     Departure,
     DirectRoute,
     FeedInfo,
     Leg,
     Place,
+    Ride,
     RouteDetail,
     RouteDirection,
     RouteStop,
@@ -190,6 +192,28 @@ WHERE st.trip_id = %(trip)s
 ORDER BY st.stop_sequence
 """
 
+# Hattın iki durak arasını en az durakla giden bir seferi.
+_RIDE = """
+SELECT t.id AS trip_id, t.shape_id, a.stop_sequence AS first, b.stop_sequence AS last,
+       r.label, r.route_type
+FROM stops pa
+JOIN stop_times a ON a.stop_id = pa.id
+JOIN stop_times b ON b.trip_id = a.trip_id AND b.stop_sequence > a.stop_sequence
+JOIN stops pb ON pb.id = b.stop_id
+JOIN trips t ON t.id = a.trip_id
+JOIN routes r ON r.id = t.route_id
+WHERE t.route_id = %(route)s AND pa.station_id = %(origin)s AND pb.station_id = %(destination)s
+ORDER BY b.stop_sequence - a.stop_sequence, t.id
+LIMIT 1
+"""
+
+_RIDE_STOPS = """
+SELECT p.station_id, p.name, p.lat, p.lon
+FROM stop_times st JOIN stops p ON p.id = st.stop_id
+WHERE st.trip_id = %(trip)s AND st.stop_sequence BETWEEN %(first)s AND %(last)s
+ORDER BY st.stop_sequence
+"""
+
 _SHAPE = "SELECT points FROM shapes WHERE id = %(shape)s"
 
 _DIRECT_ROUTES = """
@@ -288,6 +312,7 @@ WITH found AS (
     SELECT DISTINCT ON (t.route_id)
            t.route_id, t.headsign, b.stop_sequence - a.stop_sequence AS stop_count,
            sa.name AS origin, sb.name AS destination,
+           sa.id AS origin_id, sb.id AS destination_id,
            round(percentile_cont(0.5) WITHIN GROUP (
                ORDER BY b.arrival_secs - a.departure_secs) / 60)::int AS minutes
     FROM stops pa
@@ -303,7 +328,7 @@ WITH found AS (
     ORDER BY t.route_id, stop_count, sa.id, sb.id, t.headsign
 )
 SELECT f.route_id, r.label AS route, r.route_type, f.headsign, f.stop_count,
-       f.origin, f.destination, f.minutes
+       f.origin, f.destination, f.origin_id, f.destination_id, f.minutes
 FROM found f
 JOIN routes r ON r.id = f.route_id
 ORDER BY f.stop_count, length(r.label), r.label
@@ -364,7 +389,7 @@ walks AS MATERIALIZED (
 found AS (
     SELECT DISTINCT ON (l1.route_id, l2.route_id)
            l1.route_id AS route1, l1.origin_id, l1.departs AS departs1, l1.arrives AS arrives1,
-           w.off_name, w.on_id, w.on_name, round(w.meters)::int AS walk_meters,
+           w.off_id, w.off_name, w.on_id, w.on_name, round(w.meters)::int AS walk_meters,
            l2.route_id AS route2, l2.destination_id, l2.departs AS departs2,
            l2.arrives AS arrives2
     FROM leg1 l1
@@ -553,6 +578,28 @@ def get_route(db: Database, route_id: int, day: date) -> RouteDetail | None:
     return RouteDetail(**route.model_dump(), day=day, directions=directions)
 
 
+def ride(db: Database, route_id: int, origin_id: int, destination_id: int) -> Ride | None:
+    """Yolculuğun durakları ve çizgisi. Çizgisi yayımlanmamış hatta duraklar birleştirilir."""
+    found = db.fetch(
+        "yolculuk", _RIDE,
+        {"route": route_id, "origin": origin_id, "destination": destination_id},
+    )
+    if not found:
+        return None
+    trip = found[0]
+    stops = [
+        RouteStop(**row)
+        for row in db.fetch(
+            "yolculuk_duraklari", _RIDE_STOPS,
+            {"trip": trip["trip_id"], "first": trip["first"], "last": trip["last"]},
+        )
+    ]
+    ends = [(stops[0].lat, stops[0].lon), (stops[-1].lat, stops[-1].lon)]
+    shape = db.fetch("hat_cizgisi", _SHAPE, {"shape": trip["shape_id"]})
+    line = part_between(shape[0]["points"], *ends) if shape else [(s.lat, s.lon) for s in stops]
+    return Ride(route=trip["label"], route_type=trip["route_type"], stops=stops, line=line)
+
+
 def direct_routes(db: Database, origin_id: int, destination_id: int) -> list[DirectRoute]:
     rows = db.fetch(
         "aktarmasiz_hatlar", _DIRECT_ROUTES, {"origin": origin_id, "destination": destination_id}
@@ -649,12 +696,14 @@ def transfers(
         Transfer(
             first=Leg(
                 route_id=row["route1"], route=row["label1"], route_type=row["type1"],
-                origin_id=row["origin_id"], origin=row["origin"], destination=row["off_name"],
+                origin_id=row["origin_id"], origin=row["origin"],
+                destination_id=row["off_id"], destination=row["off_name"],
                 departs_at=at(row["departs1"]), arrives_at=at(row["arrives1"]),
             ),
             second=Leg(
                 route_id=row["route2"], route=row["label2"], route_type=row["type2"],
-                origin_id=row["on_id"], origin=row["on_name"], destination=row["destination"],
+                origin_id=row["on_id"], origin=row["on_name"],
+                destination_id=row["destination_id"], destination=row["destination"],
                 departs_at=at(row["departs2"]), arrives_at=at(row["arrives2"]),
             ),
             walk_meters=row["walk_meters"],
