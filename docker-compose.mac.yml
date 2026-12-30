@@ -1,0 +1,16 @@
+# Mac için hızlı mod: Docker, Mac'in ekran kartını kullanamaz. Bu dosyayla model
+# Docker dışında, bilgisayara kurulu Ollama'da çalışır.
+#   docker compose -f docker-compose.yml -f docker-compose.mac.yml up
+services:
+  ollama:
+    profiles: ["kullanilmaz"]
+  model-indir:
+    profiles: ["kullanilmaz"]
+  api:
+    environment:
+      OLLAMA_URL: http://host.docker.internal:11434
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on: !override
+      veri-aktar:
+        condition: service_completed_successfully
