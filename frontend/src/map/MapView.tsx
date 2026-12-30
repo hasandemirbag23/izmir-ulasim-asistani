@@ -35,6 +35,8 @@ export default function MapView() {
   useEffect(() => {
     if (!map.current || !content || content.points.length === 0) return
     const { points, lines = [], color, large, numbered } = content
+    map.current.invalidateSize()
+    const dot = map.current.getSize().y < 300 ? 3 : 5 // telefonda noktalar çizgiyi kapatmasın
     const layer = L.layerGroup().addTo(map.current)
     for (const line of lines) {
       L.polyline(line.points, { color: '#fff', weight: 9 }).addTo(layer)
@@ -48,9 +50,9 @@ export default function MapView() {
       const label = document.createElement('span') // ad HTML olarak yorumlanmaz
       label.textContent = numbered ? String(index + 1) : (point.label ?? point.name)
       L.circleMarker([point.lat, point.lon], {
-        radius: large || point.label ? 9 : 5,
+        radius: large || point.label ? dot + 4 : dot,
         color: point.color ?? color,
-        weight: 3,
+        weight: dot === 3 ? 2 : 3,
         fillColor: '#fff',
         fillOpacity: 1,
       })
@@ -61,13 +63,18 @@ export default function MapView() {
         .on('click', () => navigate(`/durak/${point.id}`))
         .addTo(layer)
     }
-    map.current.invalidateSize()
     map.current.fitBounds(
       [
         ...points.map((p): L.LatLngTuple => [p.lat, p.lon]),
         ...lines.flatMap((line) => line.points),
       ],
-      { padding: [36, 36], maxZoom: 16, animate: false },
+      {
+        // Telefonda sol üstteki düğmeler durak adlarının üstüne gelmesin.
+        paddingTopLeft: dot === 3 ? [90, 48] : [36, 36],
+        paddingBottomRight: [36, 36],
+        maxZoom: 16,
+        animate: false,
+      },
     )
     return () => void layer.remove()
   }, [content, navigate])

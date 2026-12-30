@@ -170,6 +170,8 @@ a.sign:hover { text-decoration: underline; }
   .top { padding-inline: 1rem; }
   .page, .chat__log { padding: 1.25rem 1rem; }
   .chat__form { padding-inline: 1rem; }
+  .chat__form input { flex-basis: 8rem; }
+  .chat__form .quiet { padding-inline: 0.25rem; }
   .source { padding-inline: 1rem; }
 }
 
