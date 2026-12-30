@@ -35,6 +35,11 @@ function Body({ result }: { result: ChatResult }) {
               {hidden} sefer daha göster
             </button>
           )}
+          {all && result.total > shown.length && (
+            <p className="hint">
+              {result.total} seferin ilk {shown.length} tanesi gösteriliyor.
+            </p>
+          )}
         </>
       )
     }

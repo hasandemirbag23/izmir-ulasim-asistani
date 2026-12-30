@@ -6,8 +6,8 @@ export function DepartureBoard({ departures }: { departures: Departure[] }) {
   const today = dayOf(new Date())
   return (
     <ul className="board">
-      {departures.map((d) => (
-        <li key={`${d.route_id}-${d.headsign}-${d.departs_at}`}>
+      {departures.map((d, index) => (
+        <li key={`${d.route_id}-${d.departs_at}-${index}`}>
           <RouteSign id={d.route_id} label={d.route} type={d.route_type} />
           <span className="board__to">{d.headsign}</span>
           <span className="board__when">

@@ -17,7 +17,7 @@ interface ResultBase {
 
 export type ChatResult = ResultBase &
   (
-    | { kind: 'departures'; departures: Departure[] }
+    | { kind: 'departures'; departures: Departure[]; total: number }
     | { kind: 'routes'; routes: StationRoute[] }
     | { kind: 'spans'; day: string; spans: ServiceSpan[] }
     | { kind: 'direct'; routes: DirectRoute[] }

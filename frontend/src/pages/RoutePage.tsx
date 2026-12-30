@@ -8,6 +8,10 @@ import { useApi } from '../useApi'
 
 export function RoutePage() {
   const { id } = useParams()
+  return <RouteView key={id} id={id} /> // başka hatta geçilince yön seçimi sıfırlanır
+}
+
+function RouteView({ id }: { id: string | undefined }) {
   const route = useApi<RouteDetail>(`/api/routes/${id}`)
   const [chosen, setChosen] = useState(0)
   const detail = route.data

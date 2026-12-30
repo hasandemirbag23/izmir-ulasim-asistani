@@ -12,6 +12,13 @@ export function SearchPage() {
   const [text, setText] = useState(params.get('ara') ?? '')
   const query = params.get('ara') ?? ''
 
+  // Menüden ya da geri tuşuyla adres değiştiyse kutudaki yazı da ona uyar.
+  const [shownQuery, setShownQuery] = useState(query)
+  if (query !== shownQuery) {
+    setShownQuery(query)
+    if (query !== text.trim()) setText(query)
+  }
+
   // Arama adres çubuğunda durur: geri tuşu ve sayfa yenileme aramayı korur.
   useEffect(() => {
     const timer = setTimeout(() => {

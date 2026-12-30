@@ -91,7 +91,8 @@ export async function getJson<T>(path: string, signal?: AbortSignal): Promise<T>
   }
   if (!response.ok) {
     const body: { detail?: unknown } | null = await response.json().catch(() => null)
-    throw new ApiError(typeof body?.detail === 'string' ? body.detail : UNREACHABLE)
+    if (typeof body?.detail === 'string') throw new ApiError(body.detail)
+    throw new ApiError(response.status === 422 ? 'Bu adres geçerli değil.' : UNREACHABLE)
   }
   return response.json()
 }

@@ -45,6 +45,17 @@ test('eşleşme yoksa ne yapılacağı söylenir', async () => {
   expect(await screen.findByText(/eşleşen durak ya da hat yok/)).toBeTruthy()
 })
 
+test('arama yapılmışken menüden ana sayfaya dönülünce kutu boşalır', async () => {
+  replies['/api/stations?q=zzz'] = { body: [] }
+  replies['/api/routes?q=zzz'] = { body: [] }
+  open('/?ara=zzz')
+  await screen.findByText(/eşleşen durak ya da hat yok/)
+  await userEvent.click(screen.getByRole('link', { name: 'Durak ve hat ara' }))
+  await new Promise((resolve) => setTimeout(resolve, 300)) // aramanın gecikmesinden uzun
+  expect(screen.getByLabelText<HTMLInputElement>('Durak ya da hat adı').value).toBe('')
+  expect(screen.queryByText(/eşleşen durak/)).toBeNull()
+})
+
 test('sunucuya ulaşılamazsa hata ve yeniden deneme görünür', async () => {
   open('/durak/1')
   expect((await screen.findByRole('alert')).textContent).toMatch(/Sunucuya ulaşılamıyor/)
