@@ -29,8 +29,9 @@ yapılan kurulum denemesi, Ollama ve PostgreSQL imajları önceden inmişken 4 d
 çoğu modelin indirilmesidir. İmajlar da ineceği için ilk kurulum bağlantı hızına göre daha uzun
 sürebilir. Sonraki açılışlar 10 saniye kadardır.
 
-Model açılıştan sonra arka planda belleğe yüklenir (denemede 30 saniye). Bu sırada sorulan ilk soru
-daha geç cevaplanır.
+Model açılıştan sonra arka planda belleğe yüklenir (denemede 44 saniye). Bu bitmeden sorulan ilk
+soru geç cevaplanır; denemede kurulum biter bitmez sorulan soru 79 saniye sürdü. Durak ve hat arama
+hemen kullanılabilir.
 
 Durdurmak için `docker compose down`, veritabanı ve modelle birlikte silmek için
 `docker compose down -v`.
@@ -219,24 +220,25 @@ ve index'ler yüklemeden sonra kurulur.
 ## Süreler
 
 MacBook, Apple M2, 16 GB bellek. Docker'a 4 işlemci çekirdeği ve 6 GB bellek ayrıldı;
-model bunun 4,3 GB'ını kullanır. Hızlı modda
+model bunun 4,9 GB'ını kullanır. Hızlı modda
 model Mac'in ekran kartında, normal modda işlemcide çalışır.
 
 | Soru | Mod | Fonksiyon seçme | SQL | Tablo ekranda | Cevap tamam |
 |---|---|---|---|---|---|
-| Üçyol Metro durağından 15 dakika içinde hangi seferler geçecek? | normal | 2,8 sn | 27 ms | 2,8 sn | 6,4 sn |
-| | hızlı | 0,9 sn | 16 ms | 0,9 sn | 2,8 sn |
-| Üçyol Metro durağından hangi hatlar geçiyor? | normal | 2,1 sn | 10 ms | 2,1 sn | 7,4 sn |
-| | hızlı | 0,7 sn | 9 ms | 0,7 sn | 3,2 sn |
-| 72 hattının bugünkü ilk ve son seferi ne zaman? | normal | 2,3 sn | 3 ms | 2,3 sn | 4,9 sn |
-| | hızlı | 0,7 sn | 4 ms | 0,7 sn | 2,0 sn |
-| Bornova Metro'dan Otogar'a aktarmasız giden hat var mı? | normal | 2,7 sn | 67 ms | 2,7 sn | 6,2 sn |
-| | hızlı | 0,8 sn | 17 ms | 0,8 sn | 2,6 sn |
-| Bilet kaç lira? (kapsam dışı) | normal | 1,9 sn | yok | yok | 1,9 sn |
-| | hızlı | 0,6 sn | yok | yok | 0,6 sn |
+| Üçyol Metro durağından 15 dakika içinde hangi seferler geçecek? | normal | 3,0 sn | 32 ms | 3,0 sn | 8,5 sn |
+| | hızlı | 1,0 sn | 141 ms | 1,1 sn | 3,2 sn |
+| Üçyol Metro durağından hangi hatlar geçiyor? | normal | 2,2 sn | 22 ms | 2,2 sn | 9,7 sn |
+| | hızlı | 0,7 sn | 30 ms | 0,7 sn | 3,5 sn |
+| 72 hattının bugünkü ilk ve son seferi ne zaman? | normal | 2,4 sn | 5 ms | 2,4 sn | 6,2 sn |
+| | hızlı | 0,7 sn | 21 ms | 0,7 sn | 2,2 sn |
+| Bornova Metro'dan Otogar'a aktarmasız giden hat var mı? | normal | 3,1 sn | 41 ms | 3,1 sn | 8,4 sn |
+| | hızlı | 0,9 sn | 175 ms | 1,1 sn | 3,1 sn |
+| Bilet kaç lira? (kapsam dışı) | normal | 2,0 sn | yok | yok | 2,0 sn |
+| | hızlı | 0,6 sn | yok | yok | 0,7 sn |
 
-Her soru birer kez, veritabanı ve uygulama yeni açılmışken soruldu. SQL sütunu sorudaki bütün
-sorguların toplamıdır.
+Her soru model belleğe yüklendikten sonra bir kez soruldu. SQL sütunu sorudaki bütün sorguların
+toplamıdır. Hızlı modda ölçümden önce veritabanı da yeniden başlatıldığı için veriler diskten okundu;
+o satırlardaki SQL süreleri bu yüzden daha uzundur.
 
 API isteklerinin süreleri (HTTP dahil, her tür için 40-60 istek):
 
