@@ -1,5 +1,5 @@
 import type { Departure } from '../api'
-import { clock, dayOf } from '../format'
+import { clock, dayLabel, dayOf } from '../format'
 import { RouteSign } from './RouteSign'
 
 export function DepartureBoard({ departures }: { departures: Departure[] }) {
@@ -15,7 +15,7 @@ export function DepartureBoard({ departures }: { departures: Departure[] }) {
               {d.wait_minutes < 1 ? 'Şimdi' : formatWait(d.wait_minutes)}
             </strong>
             <time dateTime={d.departs_at}>
-              {dayOf(d.departs_at) > today && 'yarın '}
+              {dayLabel(d.departs_at, today)}
               {clock(d.departs_at)}
             </time>
           </span>
