@@ -1,0 +1,41 @@
+name: izmir-ulasim
+
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?.env dosyasında tanımlanmalı}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?.env dosyasında tanımlanmalı}
+      POSTGRES_DB: ${POSTGRES_DB:?.env dosyasında tanımlanmalı}
+    ports:
+      - "127.0.0.1:${DB_PORT:-5433}:5432"
+    volumes:
+      - db-verisi:/var/lib/postgresql/data
+    healthcheck:
+      # -h 127.0.0.1: ilk kurulumdaki geçici sunucu yalnızca soketi dinler,
+      # onu "hazır" saymamak için TCP üzerinden bakılır.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # GTFS verisini veritabanına aktarır ve kapanır. Veri değişmediyse hiçbir şey yapmaz.
+  veri-aktar:
+    build: ./backend
+    command: ["python", "-m", "app.importer"]
+    environment:
+      # Tek bir adres yerine ayrı ayrı verilir: parolada / # @ % gibi karakterler
+      # olduğunda adres yanlış okunurdu. libpq bu değişkenleri kendisi tanır.
+      PGHOST: db
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB}
+      DATA_DIR: /data
+    volumes:
+      - ./data:/data
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  db-verisi:
