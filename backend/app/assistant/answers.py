@@ -1,0 +1,112 @@
+"""Sorgu sonucunu modele verilecek bilgi metnine ve yedek cümleye çevirme."""
+
+from collections import defaultdict
+from datetime import date, datetime
+
+from ..models import Departure, DirectRoute, ServiceSpan, StationRoute
+from .verify import Facts, Record
+
+ROUTE_KINDS = {0: "Tramvay", 1: "Metro", 2: "Tren", 3: "Otobüs", 4: "Vapur"}
+MENTIONED = 2  # cümlede en çok bu kadar sefer ya da hat geçer, tamamı kartta listelenir
+
+
+def clock(moment: datetime) -> str:
+    return f"{moment:%H:%M}"
+
+
+def wait(minutes: int) -> str:
+    return f"{minutes} dakika sonra" if minutes > 0 else "şimdi"
+
+
+def route_name(label: str) -> str:
+    return f"{label} numaralı hat" if label.isdigit() else label
+
+
+def _departure_lines(departures: list[Departure]) -> tuple[str, str, list[Record]]:
+    shown = departures[:MENTIONED]
+    lines = "\n".join(
+        f"{d.route} | {d.headsign} yönü | {clock(d.departs_at)} | {wait(d.wait_minutes)}"
+        for d in shown
+    )
+    sentence = "; ".join(
+        f"{route_name(d.route)}, {d.headsign} yönü, saat {clock(d.departs_at)} "
+        f"({wait(d.wait_minutes)})"
+        for d in shown
+    )
+    records = [
+        Record(value, (d.route, d.headsign))
+        for d in shown
+        for value in (clock(d.departs_at), f"{d.wait_minutes} dakika")
+    ]
+    return lines, sentence, records
+
+
+def departures_in_window(station: str, minutes: int, departures: list[Departure]) -> Facts:
+    lines, sentence, records = _departure_lines(departures)
+    return Facts(
+        text=f"Durak: {station}\nSüre: önümüzdeki {minutes} dakika\n"
+        f"Toplam sefer: {len(departures)}\n{lines}",
+        fallback=f"{station} durağından önümüzdeki {minutes} dakikada {len(departures)} sefer var. "
+        f"İlk seferler: {sentence}.",
+        records=[*records, Record(f"{minutes} dakika")],
+    )
+
+
+def next_departures(station: str, departures: list[Departure]) -> Facts:
+    lines, sentence, records = _departure_lines(departures)
+    return Facts(
+        text=f"Durak: {station}\nSonraki seferler\n{lines}",
+        fallback=f"{station} durağından sonraki seferler: {sentence}.",
+        records=records,
+    )
+
+
+def station_routes(station: str, routes: list[StationRoute]) -> Facts:
+    by_kind: dict[str, list[str]] = defaultdict(list)
+    for route in routes:
+        labels = by_kind[ROUTE_KINDS.get(route.route_type, "Diğer")]
+        if route.label not in labels:
+            labels.append(route.label)
+    total = sum(len(labels) for labels in by_kind.values())
+    lines = [f"{kind}: {', '.join(labels)}" for kind, labels in by_kind.items()]
+    return Facts(
+        text=f"Durak: {station}\nToplam hat: {total}\n" + "\n".join(lines),
+        fallback=f"{station} durağından toplam {total} hat geçiyor. " + ". ".join(lines) + ".",
+        records=[],
+    )
+
+
+def route_spans(route: str, day_name: str, day: date, spans: list[ServiceSpan]) -> Facts:
+    def written(moment: datetime) -> str:
+        return clock(moment) + (" (ertesi gün)" if moment.date() > day else "")
+
+    lines = "\n".join(
+        f"{s.headsign} yönü | ilk {written(s.first)} | son {written(s.last)}" for s in spans
+    )
+    sentence = "; ".join(
+        f"{s.headsign} yönü ilk {written(s.first)}, son {written(s.last)}" for s in spans
+    )
+    return Facts(
+        text=f"Hat: {route}\nGün: {day_name}\n{lines}",
+        fallback=f"{route} hattının {day_name} ilk ve son seferleri: {sentence}.",
+        records=[
+            Record(clock(moment), (s.headsign, which))
+            for s in spans
+            for which, moment in (("ilk", s.first), ("son", s.last))
+        ],
+    )
+
+
+def direct_routes(origin: str, destination: str, routes: list[DirectRoute]) -> Facts:
+    shown = routes[:MENTIONED]
+    lines = "\n".join(f"{r.route} | {r.headsign} yönü | {r.stop_count} durak" for r in shown)
+    sentence = "; ".join(
+        f"{route_name(r.route)}, {r.headsign} yönü, {r.stop_count} durak" for r in shown
+    )
+    return Facts(
+        text=f"Biniş: {origin}\nİniş: {destination}\n"
+        f"Toplam aktarmasız hat: {len(routes)}\n{lines}",
+        fallback=f"Evet, {origin} durağından {destination} durağına aktarmasız giden "
+        f"{len(routes)} hat var: {sentence}.",
+        records=[Record(f"{r.stop_count} durak", (r.route, r.headsign)) for r in shown],
+    )
