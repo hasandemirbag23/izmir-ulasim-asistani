@@ -50,3 +50,29 @@ def ground_name(name: str, text: str) -> str | None:
     if not grounded:
         return None
     return name if grounded == normalize(name).split() else " ".join(grounded)
+
+
+def is_reversed(origin: str, destination: str, question: str) -> bool:
+    """Model yönü ters mi anladı? "Sevgi'ye Cami'den" sorusunda biniş, -den eki alandır."""
+    text = normalize(question)
+
+    def said_with(name: str, suffix: str) -> bool:
+        return re.search(rf"\b{re.escape(normalize(name))} ?{suffix}\b", text) is not None
+
+    from_suffix = "(n?[dt][ae]n)"
+    ends_with_from = re.search(r"[dt][ae]n$", normalize(destination)) is not None
+    return said_with(origin, "([yn]?[ae])") and (
+        said_with(destination, from_suffix) or ends_with_from
+    )
+
+
+def has_dative(name: str, question: str) -> bool:
+    """Ad soruda yönelme ekiyle mi geçiyor: "hastaneye", "otogar'a"?"""
+    pattern = rf"\b{re.escape(normalize(name))}(si|i|u)? ?([yn]?[ae])\b"
+    return re.search(pattern, normalize(question)) is not None
+
+
+def is_said_as_destination(name: str, question: str) -> bool:
+    """Modelin verdiği ad gidilecek yer mi? Model eki adın üstünde bırakmış olabilir."""
+    bare = re.sub(r"([yn]?[ae])$", "", normalize(name))
+    return has_dative(name, question) or has_dative(bare, question)

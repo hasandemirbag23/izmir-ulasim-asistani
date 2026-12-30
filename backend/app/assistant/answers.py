@@ -3,7 +3,7 @@
 from collections import defaultdict
 from datetime import date, datetime
 
-from ..models import Departure, DirectRoute, ServiceSpan, StationRoute
+from ..models import Departure, DirectRoute, RouteDirection, ServiceSpan, StationRoute
 from .verify import Facts, Record
 
 ROUTE_KINDS = {0: "Tramvay", 1: "Metro", 2: "Tren", 3: "Otobüs", 4: "Vapur"}
@@ -109,4 +109,28 @@ def direct_routes(origin: str, destination: str, routes: list[DirectRoute]) -> F
         fallback=f"Evet, {origin} durağından {destination} durağına aktarmasız giden "
         f"{len(routes)} hat var: {sentence}.",
         records=[Record(f"{r.stop_count} durak", (r.route, r.headsign)) for r in shown],
+    )
+
+
+def itinerary(route: str, directions: list[RouteDirection]) -> Facts:
+    def between(direction: RouteDirection) -> list[str]:
+        """Uzun güzergâhtan eşit aralıkla seçilen birkaç durak; tamamı kartta listelenir."""
+        inner = direction.stops[1:-1]
+        step = max(1, len(inner) // 4)
+        return list(dict.fromkeys(s.name for s in inner[step // 2 :: step]))[:4]
+
+    lines = "\n".join(
+        f"{d.headsign} yönü | {len(d.stops)} durak | ilk durak {d.stops[0].name} | "
+        f"son durak {d.stops[-1].name} | arada {', '.join(between(d))}"
+        for d in directions
+    )
+    sentence = " ".join(
+        f"{d.headsign} yönünde {len(d.stops)} durak var, {d.stops[0].name} durağından başlayıp "
+        f"{d.stops[-1].name} durağında bitiyor."
+        for d in directions
+    )
+    return Facts(
+        text=f"Hat: {route}\nGüzergâh\n{lines}",
+        fallback=f"{route} hattı: {sentence}",
+        records=[Record(f"{len(d.stops)} durak", (d.headsign,)) for d in directions],
     )

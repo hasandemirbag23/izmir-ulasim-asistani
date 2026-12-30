@@ -82,6 +82,11 @@ class RouteDetail(RouteSummary):
     directions: list[RouteDirection]
 
 
+class ItineraryDirection(BaseModel):
+    headsign: str
+    stops: list[str]
+
+
 class DirectRoute(BaseModel):
     route_id: int
     route: str

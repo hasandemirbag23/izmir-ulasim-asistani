@@ -1,6 +1,6 @@
 import pytest
 
-from app.text import ground_name, normalize
+from app.text import ground_name, has_dative, is_reversed, normalize
 
 
 @pytest.mark.parametrize(
@@ -25,3 +25,32 @@ def test_python_ve_sql_ayni_sadelestirir(db, value):
 )
 def test_ad_soruya_dayandirilir(name, question, expected):
     assert ground_name(name, question) == expected
+
+
+@pytest.mark.parametrize(
+    ("origin", "destination", "question", "expected"),
+    [
+        ("Rektörlük", "Saray", "Rektörlük'ten Saray'a direkt var mı", False),
+        ("Saray", "Rektörlük", "saraya rektorlukten tek otobüs", True),
+        ("Hastanesi", "Merkeziden", "hastanesiye merkeziden gidilir mi", True),
+        ("Konak", "Meydan", "Konak Meydan arası tek vasıta", False),
+        ("Konak", "Lozan Meydan", "Konak'tan Lozan Meydan'a", False),
+        ("Konak", "Bornova", "Konak durağından Bornova durağına", False),
+    ],
+)
+def test_ters_yon(origin, destination, question, expected):
+    assert is_reversed(origin, destination, question) is expected
+
+
+@pytest.mark.parametrize(
+    ("name", "question", "expected"),
+    [
+        ("universite", "Üniversiteye giden araba hangisi?", True),
+        ("hastane", "hastaneye nasıl giderim", True),
+        ("otogar", "Otogar'a ne gider", True),
+        ("universite", "üniversite durağından ne geçer", False),
+        ("urla", "Urla'dan ne kalkar", False),
+    ],
+)
+def test_yonelme_eki(name, question, expected):
+    assert has_dative(name, question) is expected

@@ -69,14 +69,31 @@ TOOLS = [
     _tool(
         "aktarmasiz_hatlar",
         "İki durak arasında aktarma yapmadan, tek vasıtayla, direkt giden hatları bulur. "
-        "Soruda iki durak adı varsa bu fonksiyon.",
-        {"baslangic": _text("Binilecek durağın adı"), "varis": _text("İnilecek durağın adı")},
-        ["baslangic", "varis"],
+        "Bir yere hangi otobüsün gittiği sorulduğunda da bu fonksiyon.",
+        {
+            "baslangic": _text("Binilecek durağın adı. Söylenmediyse boş bırak"),
+            "varis": _text("Gidilecek yerin adı"),
+        },
+        ["varis"],
+    ),
+    _tool(
+        "hat_guzergahi",
+        "Bir hattın hangi duraklardan geçtiğini, nereye gittiğini ve son durağını bulur. "
+        "Hat numarası söylenmiş olmalı.",
+        {"hat": _text(_ROUTE), "durak": _text("Hattın geçip geçmediği sorulan yer, varsa")},
+        ["hat"],
+    ),
+    _tool(
+        "eksik_bilgi",
+        "Otobüs, metro ya da tramvay sorusu ama hangi durak ya da hat olduğu söylenmemiş: "
+        "bu otobüs, bizim araba, buradan.",
+        {},
+        [],
     ),
     _tool(
         "kapsam_disi",
         "Diğer fonksiyonların cevaplayamadığı her soru için: ücret, kart, hava durumu, "
-        "gecikme, arıza, aktarmalı yol tarifi, genel bilgi ya da sohbet.",
+        "gecikme, arıza, araç konumu, aktarmalı yol tarifi, genel bilgi ya da sohbet.",
         {"konu": _text("Sorunun konusu, bir iki kelime")},
         ["konu"],
     ),

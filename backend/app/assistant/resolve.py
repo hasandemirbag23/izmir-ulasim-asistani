@@ -1,6 +1,7 @@
 """Modelin sorudan çıkardığı durak ve hat adlarını veritabanındaki kayıtlarla eşleştirme."""
 
 import re
+from difflib import SequenceMatcher
 
 from .. import queries
 from ..db import TimedDatabase
@@ -40,14 +41,34 @@ def complete_station_name(db: TimedDatabase, name: str, question: str) -> str:
     return max(known, key=lambda n: longer[n], default=name)
 
 
+def station_in_question(db: TimedDatabase, question: str) -> str | None:
+    """Soruda geçen, veritabanında aynen bulunan en uzun durak adı."""
+    words = normalize(question).split()
+    variants = {
+        variant
+        for start in range(len(words))
+        for end in range(start + 1, min(len(words), start + 5) + 1)
+        for variant in name_variants(" ".join(words[start:end]), _NOTHING)
+        if len(variant) > 3
+    }
+    return max(queries.existing_station_names(db, list(variants)), key=len, default=None)
+
+
 def split_two_stations(db: TimedDatabase, name: str) -> tuple[str, str] | None:
     """Model iki durağı tek ad sandıysa ayırır: "Seydiköy Heykel" -> (seydikoy, heykel)."""
     words = normalize(name).split()
-    splits = [(" ".join(words[:i]), " ".join(words[i:])) for i in range(1, len(words))]
+    splits = [
+        [name_variants(" ".join(part), _NOTHING) for part in (words[:i], words[i:])]
+        for i in range(1, len(words))
+    ]
     if not splits:
         return None
-    known = set(queries.existing_station_names(db, [part for split in splits for part in split]))
-    valid = [split for split in splits if split[0] in known and split[1] in known]
+    known = set(queries.existing_station_names(db, [v for s in splits for p in s for v in p]))
+    valid = []
+    for split in splits:
+        pair = [next((v for v in part if v in known), None) for part in split]
+        if all(pair):
+            valid.append(tuple(pair))
     return valid[0] if len(valid) == 1 else None
 
 
@@ -66,7 +87,22 @@ def find_stations(db: TimedDatabase, name: str) -> list[StationSummary]:
     variants = name_variants(name, _STATION_WORDS)
     if exact := queries.stations_by_name(db, variants):
         return exact[:MAX_OPTIONS]
-    return queries.search_stations(db, variants[1] if len(variants) > 1 else name, MAX_OPTIONS)
+    wanted = variants[1] if len(variants) > 1 else name
+    found = queries.search_stations(db, wanted, MAX_OPTIONS)
+    if len(found) == 1 and not _is_close(wanted, found[0].name):
+        return []  # tek aday sorulmadan kabul edilir; uzak bir benzerlik bunun için yetmez
+    return found
+
+
+def is_station(db: TimedDatabase, name: str) -> bool:
+    """Bu ada gerçekten yakın bir durak var mı? Uzak benzerler öneri olabilir ama sayılmaz."""
+    wanted = name_variants(name, _STATION_WORDS)
+    return any(_is_close(w, s.name) for s in find_stations(db, name) for w in wanted if w)
+
+
+def _is_close(wanted: str, name: str) -> bool:
+    wanted, name = normalize(wanted), normalize(name)
+    return wanted in name or SequenceMatcher(None, wanted, name).ratio() >= 0.8
 
 
 def find_routes(db: TimedDatabase, name: str) -> list[RouteSummary]:
