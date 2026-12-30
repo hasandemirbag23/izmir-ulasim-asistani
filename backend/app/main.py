@@ -79,6 +79,12 @@ def database_unavailable(_: Request, exc: Exception) -> JSONResponse:
     return JSONResponse({"detail": "Veritabanına şu anda ulaşılamıyor."}, status_code=503)
 
 
+@app.exception_handler(psycopg.DataError)
+def invalid_value(_: Request, exc: Exception) -> JSONResponse:
+    logger.warning("geçersiz değer: %s", exc)
+    return JSONResponse({"detail": "Geçersiz karakter ya da sayı."}, status_code=422)
+
+
 @app.get("/api/feeds")
 def list_feeds(db: Db) -> list[FeedInfo]:
     return queries.feeds(db)
@@ -86,7 +92,7 @@ def list_feeds(db: Db) -> list[FeedInfo]:
 
 @app.get("/api/stations")
 def search_stations(db: Db, q: SearchText) -> list[StationSummary]:
-    return queries.search_stations(db, q)
+    return queries.search_stations(db, q, limit=30)
 
 
 @app.get("/api/stations/{station_id}")

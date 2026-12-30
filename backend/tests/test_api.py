@@ -28,7 +28,8 @@ def test_olmayan_durak_ve_hat_404(client):
 
 @pytest.mark.parametrize(
     "path",
-    ["/api/stations?q=", "/api/stations/abc", "/api/stations/1/departures?minutes=0",
+    ["/api/stations?q=", "/api/stations?q=%00", "/api/stations/abc",
+     "/api/stations/1/departures?minutes=0",
      "/api/stations/1/departures?minutes=999999"],
 )
 def test_gecersiz_istek_422(client, path):
