@@ -100,9 +100,29 @@ class DirectRoute(BaseModel):
     route_type: int
     headsign: str
     stop_count: int  # binilen duraktan sonra inilecek durağa kadar geçilen durak
+    minutes: int  # tarifedeki saatlere göre, gün içindeki ortanca
     # Semt adıyla sorulduysa binilecek ve inilecek durakların adları.
     origin: str | None = None
     destination: str | None = None
+
+
+class Leg(BaseModel):
+    """Aktarmalı yolculuğun tek araçla gidilen parçası."""
+
+    route_id: int
+    route: str
+    route_type: int
+    origin_id: int
+    origin: str
+    destination: str
+    departs_at: datetime
+    arrives_at: datetime
+
+
+class Transfer(BaseModel):
+    first: Leg
+    second: Leg
+    walk_meters: int  # inilen ve binilen durak arası, kuş uçuşu
 
 
 class FeedInfo(BaseModel):

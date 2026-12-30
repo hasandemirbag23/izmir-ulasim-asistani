@@ -5,6 +5,7 @@ import type {
   ServiceSpan,
   StationRoute,
   StationSummary,
+  Transfer,
 } from '../api'
 
 interface ResultBase {
@@ -21,6 +22,7 @@ export type ChatResult = ResultBase &
     | { kind: 'routes'; routes: StationRoute[] }
     | { kind: 'spans'; day: string; spans: ServiceSpan[] }
     | { kind: 'direct'; routes: DirectRoute[] }
+    | { kind: 'transfer'; paths: Transfer[] }
     | { kind: 'itinerary'; directions: { headsign: string; stops: string[] }[] }
   )
 

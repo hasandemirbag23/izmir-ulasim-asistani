@@ -117,6 +117,26 @@ def test_aktarmasiz_hat_yonu_dikkate_alir(db, konak):
     assert queries.direct_routes(db, far_konak, konak) == []
 
 
+def test_tek_aktarmayla_en_erken_varis(db):
+    ids = [queries.search_stations(db, name)[0].id for name in ("çarşı", "adalar")]
+    now = at(2026, 12, 30, 7, 55)
+    [found] = queries.transfers(db, [ids[0]], [ids[1]], now, 60)
+    # 08:10'da inen yolcu 67 metre yürüyüp 08:11 aracına yetişemez, 08:20'ye biner.
+    assert (found.first.route, found.first.destination) == ("10", "Şehir Garı")
+    assert (found.second.route, found.second.origin) == ("50", "Rıhtım")
+    assert [f"{m:%H:%M}" for m in (
+        found.first.departs_at, found.second.departs_at, found.second.arrives_at
+    )] == ["08:05", "08:20", "08:35"]
+    assert 60 <= found.walk_meters <= 70
+    assert queries.transfers(db, [ids[1]], [ids[0]], now, 60) == []
+
+
+def test_aktarmasiz_hattin_suresi(db):
+    ids = [queries.search_stations(db, name)[0].id for name in ("çarşı", "şehir garı")]
+    minutes = {r.route: r.minutes for r in queries.direct_routes(db, *ids)}
+    assert minutes == {"10": 5, "M1": 3}
+
+
 def test_olmayan_kayitlar(db):
     assert queries.get_station(db, 999999) is None
     assert queries.get_route(db, 999999, date(2026, 12, 30)) is None

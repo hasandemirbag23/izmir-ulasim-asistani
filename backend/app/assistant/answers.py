@@ -3,7 +3,15 @@
 from collections import defaultdict
 from datetime import date, datetime
 
-from ..models import Departure, DirectRoute, RouteDirection, ServiceSpan, StationRoute
+from ..models import (
+    Departure,
+    DirectRoute,
+    RouteDirection,
+    ServiceSpan,
+    StationRoute,
+    Transfer,
+)
+from ..service_time import wait_minutes
 from ..text import normalize
 from .verify import Facts, Record
 
@@ -171,16 +179,23 @@ def route_spans(route: str, day_name: str, day: date, spans: list[ServiceSpan]) 
 
 def direct_routes(origin: str, destination: str, routes: list[DirectRoute]) -> Facts:
     shown = routes[:MENTIONED]
-    lines = "\n".join(f"{r.route} | {r.headsign} yönü | {r.stop_count} durak" for r in shown)
+    lines = "\n".join(
+        f"{r.route} | {r.headsign} yönü | {r.stop_count} durak | {r.minutes} dakika" for r in shown
+    )
     sentence = "; ".join(
-        f"{route_name(r.route)}, {r.headsign} yönü, {r.stop_count} durak" for r in shown
+        f"{route_name(r.route)}, {r.headsign} yönü, {r.stop_count} durak, yaklaşık "
+        f"{r.minutes} dakika" for r in shown
     )
     return Facts(
         text=f"Biniş: {origin}\nİniş: {destination}\n"
         f"Toplam aktarmasız hat: {len(routes)}\n{lines}",
         fallback=f"Evet, {origin} durağından {destination} durağına aktarmasız giden "
         f"{len(routes)} hat var: {sentence}.",
-        records=[Record(f"{r.stop_count} durak", (r.route, r.headsign)) for r in shown],
+        records=[
+            Record(value, (r.route, r.headsign))
+            for r in shown
+            for value in (f"{r.stop_count} durak", f"{r.minutes} dakika")
+        ],
     )
 
 
@@ -190,13 +205,53 @@ def routes_between_areas(origin: str, destination: str, routes: list[DirectRoute
     return Facts(
         text=f"Biniş semti: {origin}\nİniş semti: {destination}\n"
         f"Toplam aktarmasız hat: {len(routes)}\nEn az duraklı: {best.route} | "
-        f"{best.origin} durağından {best.destination} durağına | {best.stop_count} durak",
+        f"{best.origin} durağından {best.destination} durağına | {best.stop_count} durak | "
+        f"{best.minutes} dakika",
         fallback=f"{origin} ile {destination} çevresindeki duraklar arasında aktarmasız "
         f"{len(routes)} hat var. En az duraklı olanı {route_name(best.route)}: {best.origin} "
-        f"durağından {best.destination} durağına {best.stop_count} durak.",
-        records=[Record(f"{best.stop_count} durak", (best.route,))],
+        f"durağından {best.destination} durağına {best.stop_count} durak, yaklaşık "
+        f"{best.minutes} dakika.",
+        records=[
+            Record(f"{best.stop_count} durak", (best.route,)),
+            Record(f"{best.minutes} dakika", (best.route,)),
+        ],
         required=(origin, destination, best.origin, best.destination),
     )
+
+
+def transfer(origin: str, destination: str, best: Transfer, day: str) -> Facts:
+    first, second = best.first, best.second
+    leaves, changes, arrives = (
+        clock(m) for m in (first.departs_at, second.departs_at, second.arrives_at)
+    )
+    total = trip_minutes(best)
+    walk = first.destination != second.origin
+    on_foot = f" {best.walk_meters} metre yürüyün." if walk else ""
+    return Facts(
+        text=f"Nereden: {origin}\nNereye: {destination}\nAktarmasız hat: yok\n"
+        f"Önce {first.route} | {first.origin} durağından {day} saat {leaves} | "
+        f"{first.destination} durağında inin\n"
+        + (f"Yürüyüş | {best.walk_meters} metre\n" if walk else "")
+        + f"Sonra {second.route} | {second.origin} durağından saat {changes} | "
+        f"{second.destination} durağına varış {arrives}\nToplam | {total} dakika",
+        fallback=f"{origin} ile {destination} arasında aktarmasız hat yok, bir aktarmayla "
+        f"gidebilirsiniz. {route_name(first.route)} {first.origin} durağından "
+        f"{day} saat {leaves} seferiyle kalkıyor, {first.destination} "
+        f"durağında inin.{on_foot} {route_name(second.route)} {second.origin} durağından saat "
+        f"{changes} seferiyle kalkıyor, {second.destination} durağına varış saat {arrives}. "
+        f"Toplam {total} dakika.",
+        records=[
+            Record(leaves, (first.route,)),
+            Record(changes, (second.route,)),
+            Record(arrives, (second.route,)),
+        ],
+        required=(first.origin, f"{first.destination} durağında in", second.origin,
+                  second.destination, leaves, changes, arrives, first.route, second.route),
+    )
+
+
+def trip_minutes(found: Transfer) -> int:
+    return wait_minutes(found.first.departs_at, found.second.arrives_at)
 
 
 def itinerary(route: str, directions: list[RouteDirection]) -> Facts:

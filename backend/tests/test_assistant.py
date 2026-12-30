@@ -273,7 +273,7 @@ def test_hat_bir_yerden_geciyor_mu(db, place, reply):
 @pytest.mark.parametrize(
     ("question", "reply"),
     [
-        ("Konak'tan Çarşı'ya kaç dakikada ulaşırım?", TRAVEL_TIME),
+        ("yolculuk ne kadar sürer", TRAVEL_TIME),
         ("En yakın durak hangisi?", NEAREST),
         ("10 numara nerede kaldı?", LIVE),
         ("Kumru nerede yenir?", OUT_OF_SCOPE),
@@ -422,7 +422,7 @@ def test_itiraz_edilince_cevabin_dayanagi_aciklanir(db, message):
     model = FakeModel("aktarmasiz_hatlar", baslangic="Göl", varis="Fuar")
     first = ask(db, model, "Göl'den Fuar'a nasıl giderim?")
     second = ask(db, FakeModel(), message, context=first["done"]["context"])
-    assert "“Göl”, “Fuar”" in second["text"] and "yalnızca aktarmasız" in second["text"].lower()
+    assert "“Göl”, “Fuar”" in second["text"] and "tek aktarmalı" in second["text"].lower()
 
 
 def test_onceki_cevap_yokken_itiraz_kapsam_disidir(db):
@@ -432,11 +432,11 @@ def test_onceki_cevap_yokken_itiraz_kapsam_disidir(db):
 @pytest.mark.parametrize(
     ("question", "expected"),
     [
-        ("kaç durak var", "Veride toplam 11 durak var"),
-        ("İzmir'de toplam kaç hat var?", "Veride toplam 5 hat var"),
+        ("kaç durak var", "Veride toplam 13 durak var"),
+        ("İzmir'de toplam kaç hat var?", "Veride toplam 6 hat var"),
         ("kaç metro hattı var", "Veride 1 metro hattı var."),
-        ("durak sayısı nedir", "Veride toplam 11 durak var"),
-        ("ne kadar durak var", "Veride toplam 11 durak var"),
+        ("durak sayısı nedir", "Veride toplam 13 durak var"),
+        ("ne kadar durak var", "Veride toplam 13 durak var"),
         ("kaç otobüs var", "Araç sayısı tarife verisinde yok."),
         ("fuarda kaç durak var", "Adı “Fuar” ile başlayan 3 durak var."),
     ],
@@ -562,3 +562,29 @@ def test_oradan_model_cagrilmadan_baglanir(db):
 def test_gece_sorulduysa_butun_hatlar_listelenmez(db):
     answer = ask(db, FakeModel("duraktan_gecen_hatlar"), "gece şehir garından otobüs var mı")
     assert answer["done"]["context"]["call"]["tool"] == "yaklasan_seferler"
+
+
+def test_aktarmasiz_hat_yoksa_aktarmali_yol_verilir(db):
+    model = FakeModel("aktarmasiz_hatlar", baslangic="Çarşı", varis="Adalar")
+    answer = ask(db, model, "çarşıdan adalara nasıl giderim")
+    assert answer["result"]["kind"] == "transfer"
+    assert "aktarmasız hat yok, bir aktarmayla" in answer["text"]
+    assert "varış saat 08:35. Toplam 30 dakika" in answer["text"]
+
+
+def test_yolculuk_suresi_iki_yer_verilince_soylenir(db):
+    answer = ask(db, FakeModel(), "Çarşı'dan Şehir Garı'na kaç dakika sürer?")
+    assert "yaklaşık 3 dakika" in answer["text"]
+    again = ask(db, FakeModel(), "kaç dakika sürüyor", context=answer["done"]["context"])
+    assert again["result"] == answer["result"]
+
+
+def test_yanlis_yazilan_durak_duzeltilir(db):
+    model = FakeModel("duraktan_gecen_hatlar", durak="Pazryolu")
+    call = ask(db, model, "pazryolundan hangi hatlar geçiyor")["done"]["context"]["call"]
+    assert call["station"] == "Pazaryolu"
+
+
+def test_hat_calisiyor_mu(db):
+    answer = ask(db, FakeModel("kapsam_disi"), "bu saatte m1 çalışıyor mu")
+    assert answer["result"]["kind"] == "spans"

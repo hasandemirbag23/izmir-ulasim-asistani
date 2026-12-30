@@ -16,7 +16,8 @@ class Database:
             kwargs={
                 "row_factory": dict_row,
                 "autocommit": True,  # yalnızca okuma yapılıyor
-                "options": "-c search_path=gtfs,public -c statement_timeout=5000",
+                # Sorgular kısa; JIT derlemesi aktarma sorgusunda hesabın kendisinden uzun sürüyor.
+                "options": "-c search_path=gtfs,public -c statement_timeout=5000 -c jit=off",
             },
             min_size=2,
             max_size=10,

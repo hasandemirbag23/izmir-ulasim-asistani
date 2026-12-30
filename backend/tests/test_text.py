@@ -1,6 +1,6 @@
 import pytest
 
-from app.text import ground_name, has_dative, is_reversed, normalize
+from app.text import ground_name, has_dative, is_reversed, normalize, one_letter_off
 
 
 @pytest.mark.parametrize(
@@ -54,3 +54,18 @@ def test_ters_yon(origin, destination, question, expected):
 )
 def test_yonelme_eki(name, question, expected):
     assert has_dative(name, question) is expected
+
+
+@pytest.mark.parametrize(
+    ("a", "b", "close"),
+    [
+        ("bornva", "bornova", True),
+        ("borova", "bornova", True),
+        ("bornoav", "bornova", True),
+        ("bornava", "bornova", True),
+        ("bornova", "bornova", False),
+        ("borna", "bornova", False),
+    ],
+)
+def test_tek_harf_farki(a, b, close):
+    assert one_letter_off(a, b) is close

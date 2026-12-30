@@ -40,7 +40,7 @@ _COMMON_WORDS = set(
     sonraki son bugun yarin bu buradan duraktan toplam otobus metro
     tramvay tren vapur onumuzdeki ayrica ise gece hat hatlar hatti diger digeri diger en kisa
     kisasi kalan geri ayni sirada siradaki her iki tum ve ile saat yani hemen daha baska
-    aktarmasiz binis inis durak durag""".split()
+    aktarmasiz binis inis durak durag once toplam""".split()
 )
 
 

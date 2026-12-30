@@ -21,6 +21,19 @@ def normalize(value: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", plain).strip()
 
 
+def one_letter_off(a: str, b: str) -> bool:
+    """Bir harf eksik, fazla, farklı ya da yan yana iki harf yer değiştirmiş mi?"""
+    if a == b or abs(len(a) - len(b)) > 1:
+        return False
+    start = 0
+    while start < min(len(a), len(b)) and a[start] == b[start]:
+        start += 1
+    rest_a, rest_b = a[start:], b[start:]
+    if len(a) != len(b):
+        return rest_a[1:] == rest_b or rest_a == rest_b[1:]
+    return rest_a[1:] == rest_b[1:] or (rest_a[:2] == rest_b[:2][::-1] and rest_a[2:] == rest_b[2:])
+
+
 _SUFFIXED = re.compile(r"([^\W\d_]+)(['’])(n?[dt][ae]n?|[yn]?[ae])\b")
 
 

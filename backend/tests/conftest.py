@@ -32,12 +32,15 @@ FILES = {
 23,Fuar Köyü,39.5000,27.2000
 24,Liman Giriş,38.5100,27.2100
 25,Liman Çıkış,38.5150,27.2100
-26,Pazaryolu,38.5130,27.2100""",
+26,Pazaryolu,38.5130,27.2100
+30,Rıhtım,38.4206,27.0000
+31,Adalar,38.4600,27.0500""",
     "routes.txt": """route_id,route_short_name,route_long_name,route_type
 A,10,KONAK - GAR,3
 B,20,TATİL HATTI,3
 C,30,GAR - KONAK RİNG,3
 D,40,FUAR - GÖL,3
+E,50,RIHTIM - ADALAR,3
 M-gidis,M1,Çarşı – Gar,1
 M-donus,M1,Gar – Çarşı,1""",
     # HI hafta içi çalışır, 1 Ocak'ta iptaldir. TATIL yalnızca calendar_dates'te vardır.
@@ -56,6 +59,8 @@ B,TATIL,b-tatil,0
 C,HI,c-ring,0
 D,HI,d-gol,0
 D,HI,d-koy,0
+E,HI,e-erken,0
+E,HI,e-gec,0
 M-gidis,HI,m-gidis,0
 M-donus,HI,m-donus,1""",
     "stop_times.txt": """trip_id,arrival_time,departure_time,stop_id,stop_sequence
@@ -84,7 +89,11 @@ d-koy,12:50:00,12:50:00,20,2
 m-gidis,07:00:00,07:00:00,3,1
 m-gidis,07:03:00,07:03:00,4,2
 m-donus,07:30:00,07:30:00,4,1
-m-donus,07:33:00,07:33:00,3,2""",
+m-donus,07:33:00,07:33:00,3,2
+e-erken,08:11:00,08:11:00,30,1
+e-erken,08:26:00,08:26:00,31,2
+e-gec,08:20:00,08:20:00,30,1
+e-gec,08:35:00,08:35:00,31,2""",
 }
 
 

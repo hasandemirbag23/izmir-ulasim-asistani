@@ -1,12 +1,13 @@
 """Uygulamanın bütün SQL sorguları. Web arayüzü de asistan da bu fonksiyonları kullanır."""
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from .db import Database
 from .models import (
     Departure,
     DirectRoute,
     FeedInfo,
+    Leg,
     Place,
     RouteDetail,
     RouteDirection,
@@ -17,9 +18,13 @@ from .models import (
     StationRoute,
     StationSummary,
     StopPoint,
+    Transfer,
 )
 from .service_time import service_windows, to_datetime, wait_minutes
 from .text import normalize
+
+MAX_RIDE_MINUTES = 150  # aktarmalı yolculukta ilk kalkış aralığından sonra aranan süre
+TRANSFER_WALK_METERS = 300
 
 # f adlı istasyondan geçen hatların özeti.
 _ROUTES_OF_F = """
@@ -188,11 +193,13 @@ ORDER BY st.stop_sequence
 _SHAPE = "SELECT points FROM shapes WHERE id = %(shape)s"
 
 _DIRECT_ROUTES = """
-SELECT r.id AS route_id, r.label AS route, r.route_type, x.headsign, x.stop_count
+SELECT r.id AS route_id, r.label AS route, r.route_type, x.headsign, x.stop_count, x.minutes
 FROM (
     SELECT t.route_id, t.direction,
            mode() WITHIN GROUP (ORDER BY t.headsign) AS headsign,
-           min(b.stop_sequence - a.stop_sequence) AS stop_count
+           min(b.stop_sequence - a.stop_sequence) AS stop_count,
+           round(percentile_cont(0.5) WITHIN GROUP (
+               ORDER BY b.arrival_secs - a.departure_secs) / 60)::int AS minutes
     FROM stops pa
     JOIN stop_times a ON a.stop_id = pa.id
     JOIN stop_times b ON b.trip_id = a.trip_id AND b.stop_sequence > a.stop_sequence
@@ -280,7 +287,9 @@ _DIRECT_ROUTES_BETWEEN = """
 WITH found AS (
     SELECT DISTINCT ON (t.route_id)
            t.route_id, t.headsign, b.stop_sequence - a.stop_sequence AS stop_count,
-           sa.name AS origin, sb.name AS destination
+           sa.name AS origin, sb.name AS destination,
+           round(percentile_cont(0.5) WITHIN GROUP (
+               ORDER BY b.arrival_secs - a.departure_secs) / 60)::int AS minutes
     FROM stops pa
     JOIN stations sa ON sa.id = pa.station_id
     JOIN stop_times a ON a.stop_id = pa.id
@@ -290,13 +299,98 @@ WITH found AS (
     JOIN trips t ON t.id = a.trip_id
     WHERE pa.station_id = ANY(%(origins)s) AND pb.station_id = ANY(%(destinations)s)
       AND pa.station_id <> pb.station_id
+    GROUP BY t.route_id, t.headsign, stop_count, sa.id, sb.id
     ORDER BY t.route_id, stop_count, sa.id, sb.id, t.headsign
 )
 SELECT f.route_id, r.label AS route, r.route_type, f.headsign, f.stop_count,
-       f.origin, f.destination
+       f.origin, f.destination, f.minutes
 FROM found f
 JOIN routes r ON r.id = f.route_id
 ORDER BY f.stop_count, length(r.label), r.label
+"""
+
+# Tek aktarmayla en erken varış. Saatler sorulan ana göre saniyedir (departs = 0: şimdi); böylece
+# dünün, bugünün ve yarının servisleri aynı eksende karşılaştırılır.
+# leg1: binilecek duraklardan ulaşılan her durağa en erken varış.
+# leg2: inilecek duraklara giden seferler ve bunlara binilebilecek duraklar.
+_TRANSFERS = """
+WITH running AS MATERIALIZED (
+    SELECT d.base, active_services(d.day) AS service_id
+    FROM unnest(%(days)s::date[], %(bases)s::int[]) AS d(day, base)
+),
+leg1 AS MATERIALIZED (
+    SELECT DISTINCT ON (px.station_id)
+           px.station_id, t.id AS trip_id, t.route_id, pa.station_id AS origin_id,
+           a.departure_secs - s.base AS departs, x.arrival_secs - s.base AS arrives
+    FROM running s
+    CROSS JOIN stops pa
+    JOIN stop_times a ON a.stop_id = pa.id
+     AND a.departure_secs BETWEEN s.base AND s.base + %(wait)s
+    JOIN trips t ON t.id = a.trip_id AND t.service_id = s.service_id
+    JOIN stop_times x ON x.trip_id = t.id AND x.stop_sequence > a.stop_sequence
+    JOIN stops px ON px.id = x.stop_id
+    WHERE pa.station_id = ANY(%(origins)s)
+    ORDER BY px.station_id, arrives, departs DESC
+),
+leg2 AS MATERIALIZED (
+    SELECT t.id AS trip_id, t.route_id, py.station_id, pb.station_id AS destination_id,
+           y.departure_secs - s.base AS departs, b.arrival_secs - s.base AS arrives
+    FROM running s
+    CROSS JOIN stops pb
+    JOIN stop_times b ON b.stop_id = pb.id
+     AND b.departure_secs BETWEEN s.base AND s.base + %(wait)s + %(ride)s
+    JOIN trips t ON t.id = b.trip_id AND t.service_id = s.service_id
+    JOIN stop_times y ON y.trip_id = t.id AND y.stop_sequence < b.stop_sequence
+    JOIN stops py ON py.id = y.stop_id
+    WHERE pb.station_id = ANY(%(destinations)s)
+),
+-- Ayrı adımlar: planlayıcı aksi halde bütün durak çiftlerinin uzaklığını hesaplıyor (2 sn).
+reached AS MATERIALIZED (
+    SELECT id, name, lat, lon FROM stations WHERE id IN (SELECT station_id FROM leg1)
+),
+boarding AS MATERIALIZED (
+    SELECT id, name, lat, lon FROM stations WHERE id IN (SELECT station_id FROM leg2)
+),
+walks AS MATERIALIZED (
+    SELECT * FROM (
+        SELECT c.id AS off_id, c.name AS off_name, n.id AS on_id, n.name AS on_name,
+               sqrt(power((n.lat - c.lat) * 111300, 2)
+                    + power((n.lon - c.lon) * 111300 * cos(radians(c.lat)), 2)) AS meters
+        FROM reached c
+        JOIN boarding n ON n.lat BETWEEN c.lat - 0.005 AND c.lat + 0.005
+                       AND n.lon BETWEEN c.lon - 0.005 AND c.lon + 0.005
+    ) near WHERE meters <= %(walk)s
+),
+found AS (
+    SELECT DISTINCT ON (l1.route_id, l2.route_id)
+           l1.route_id AS route1, l1.origin_id, l1.departs AS departs1, l1.arrives AS arrives1,
+           w.off_name, w.on_id, w.on_name, round(w.meters)::int AS walk_meters,
+           l2.route_id AS route2, l2.destination_id, l2.departs AS departs2,
+           l2.arrives AS arrives2
+    FROM leg1 l1
+    JOIN walks w ON w.off_id = l1.station_id
+    JOIN leg2 l2 ON l2.station_id = w.on_id AND l2.route_id <> l1.route_id
+     -- 2 dakika pay ve saniyede 1 metre yürüyüş
+     AND l2.departs >= l1.arrives + 120 + w.meters
+    ORDER BY l1.route_id, l2.route_id, l2.arrives, l1.departs DESC, w.meters
+)
+SELECT f.*, r1.label AS label1, r1.route_type AS type1, r2.label AS label2,
+       r2.route_type AS type2, o.name AS origin, d.name AS destination
+FROM found f
+JOIN routes r1 ON r1.id = f.route1
+JOIN routes r2 ON r2.id = f.route2
+JOIN stations o ON o.id = f.origin_id
+JOIN stations d ON d.id = f.destination_id
+ORDER BY f.arrives2, f.departs1 DESC, f.walk_meters
+LIMIT 3
+"""
+
+# Yazım hatası düzeltmesi için durak adlarında geçen, uzunluğu yakın sözcükler.
+_SIMILAR_WORDS = """
+SELECT DISTINCT w AS word, w LIKE %(word)s || '%%' AS known
+FROM stations, unnest(string_to_array(search_name, ' ')) w
+WHERE w LIKE %(word)s || '%%'
+   OR (left(w, 1) = left(%(word)s, 1) AND abs(length(w) - length(%(word)s)) <= 1)
 """
 
 # Araç türüne göre hat ve istasyon sayısı; türü boş satır genel toplamdır. Durağın türü oradan
@@ -527,6 +621,52 @@ def direct_routes_between(
         {"origins": origin_ids, "destinations": destination_ids},
     )
     return [DirectRoute(**row) for row in rows]
+
+
+def transfers(
+    db: Database, origin_ids: list[int], destination_ids: list[int], now: datetime, wait: int
+) -> list[Transfer]:
+    """now'dan sonraki wait dakika içinde yola çıkan, tek aktarmalı en erken varışlar."""
+    windows = service_windows(now, wait + MAX_RIDE_MINUTES)
+    rows = db.fetch(
+        "aktarmali_yollar",
+        _TRANSFERS,
+        {
+            "origins": origin_ids,
+            "destinations": destination_ids,
+            "days": [w.day for w in windows],
+            "bases": [w.from_secs for w in windows],
+            "wait": wait * 60,
+            "ride": MAX_RIDE_MINUTES * 60,
+            "walk": TRANSFER_WALK_METERS,
+        },
+    )
+
+    def at(secs: int) -> datetime:
+        return now + timedelta(seconds=secs)
+
+    return [
+        Transfer(
+            first=Leg(
+                route_id=row["route1"], route=row["label1"], route_type=row["type1"],
+                origin_id=row["origin_id"], origin=row["origin"], destination=row["off_name"],
+                departs_at=at(row["departs1"]), arrives_at=at(row["arrives1"]),
+            ),
+            second=Leg(
+                route_id=row["route2"], route=row["label2"], route_type=row["type2"],
+                origin_id=row["on_id"], origin=row["on_name"], destination=row["destination"],
+                departs_at=at(row["departs2"]), arrives_at=at(row["arrives2"]),
+            ),
+            walk_meters=row["walk_meters"],
+        )
+        for row in rows
+    ]
+
+
+def similar_words(db: Database, word: str) -> tuple[bool, list[str]]:
+    """Sözcük bir durak adında geçiyor mu, geçmiyorsa ona uzunluğu yakın olanlar."""
+    rows = db.fetch("benzer_sozcukler", _SIMILAR_WORDS, {"word": word})
+    return any(row["known"] for row in rows), [row["word"] for row in rows]
 
 
 def totals(db: Database) -> dict[int | None, tuple[int, int]]:

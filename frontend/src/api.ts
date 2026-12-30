@@ -67,8 +67,27 @@ export interface DirectRoute {
   route_type: number
   headsign: string
   stop_count: number
+  minutes: number
   origin: string | null
   destination: string | null
+}
+
+/** Aktarmalı yolculuğun tek araçla gidilen parçası. */
+export interface Leg {
+  route_id: number
+  route: string
+  route_type: number
+  origin_id: number
+  origin: string
+  destination: string
+  departs_at: string
+  arrives_at: string
+}
+
+export interface Transfer {
+  first: Leg
+  second: Leg
+  walk_meters: number
 }
 
 export interface FeedInfo {

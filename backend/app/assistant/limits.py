@@ -8,16 +8,16 @@ from ..text import normalize
 OUT_OF_SCOPE = (
     "Bu soruya elimdeki tarife verisiyle cevap veremiyorum. İzmir'deki otobüs, metro ve "
     "tramvayın tarifeli seferleri hakkında şunları sorabilirsiniz: bir duraktan yaklaşan "
-    "seferler, duraktan geçen hatlar, bir hattın güzergâhı, ilk ve son seferi, iki durak "
-    "arasında aktarmasız hatlar."
+    "seferler, duraktan geçen hatlar, bir hattın güzergâhı, ilk ve son seferi, bir yerden "
+    "başka bir yere nasıl gidileceği."
 )
 LIVE = (
     "Araçların anlık konumunu ve gecikmelerini bilmiyorum, elimde yalnızca tarife var. "
     "Durağın adını yazarsanız tarifeye göre sıradaki seferleri söyleyebilirim."
 )
 TRAVEL_TIME = (
-    "Yolculuğun ne kadar süreceğini hesaplayamıyorum. İki durağın adını yazarsanız "
-    "aradaki aktarmasız hatları ve kaç durak sürdüğünü söyleyebilirim."
+    "Yolculuk süresini söyleyebilmem için nereden bineceğinizi ve nerede ineceğinizi "
+    "yazar mısınız? Örneğin: “Üçyol'dan Bornova'ya kaç dakika sürer?”"
 )
 NEAREST = (
     "Konumunuzu bilmediğim için en yakın durağı bulamıyorum. Durağın adını yazarsanız "
@@ -53,8 +53,9 @@ _VEHICLE = re.compile(
     r"\b(otobus|otobs|araba|arac|metro|tramvay|hat|durak|durag|sefer|bin)|\b\d+\b"
 )
 _TRAVEL_TIME = re.compile(
-    r"\bkac (dakika|dakka|dk|saat)\w* (ulas|vari|gidi|gider|surer|surede)"
-    r"|\bvar(maya|mak|mamiz|mama)\b.*\bkac (dakika|dakka|dk|saat)|\bne kadar sur(er|ede)\b"
+    r"\bkac (dakika|dakka|dk|saat)\w* (ulas|vari|gidi|gider|sur(er|uyor|ede))"
+    r"|\bvar(maya|mak|mamiz|mama)\b.*\bkac (dakika|dakka|dk|saat)"
+    r"|\bne kadar (surer|surede|suruyor|zaman alir)\b|\byolculuk suresi"
 )
 _NEAREST = re.compile(r"\b(en|daha) yakin\b(?! (saat|sefer|zaman|vakit))")
 _LIVE = re.compile(
@@ -101,11 +102,18 @@ def only_fillers(name: str) -> bool:
 def unanswerable(question: str) -> str | None:
     """Modelin başka bir soruya çevirebildiği, veriyle cevaplanamayan konular."""
     text = normalize(question)
-    if _TRAVEL_TIME.search(text):
-        return TRAVEL_TIME
     if _NEAREST.search(text) and _VEHICLE.search(text):
         return NEAREST
     return None
+
+
+def asks_travel_time(question: str) -> bool:
+    return _TRAVEL_TIME.search(normalize(question)) is not None
+
+
+def asks_if_runs(question: str) -> bool:
+    """"Bu saatte M1 çalışıyor mu": cevabı hattın ilk ve son seferidir."""
+    return re.search(r"\b(calis|isl)\w* m[iu]\b", normalize(question)) is not None
 
 
 def refusal(question: str) -> str:
