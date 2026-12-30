@@ -40,8 +40,16 @@ TOOLS = [
         ["durak"],
     ),
     _tool(
+        "sonraki_seferler",
+        "Az önce listelenen seferlerden sonrakileri bulur. Yalnızca önceki cevabın devamı "
+        "istendiğinde: peki ondan sonraki, sonra ne var.",
+        {},
+        [],
+    ),
+    _tool(
         "duraktan_gecen_hatlar",
-        "Bir duraktan genel olarak hangi hatların geçtiğini listeler. Saat bilgisi vermez.",
+        "Tek bir duraktan geçen, orada duran, o durağı kullanan hatları listeler. "
+        "Saat bilgisi vermez.",
         {"durak": _text(_STATION)},
         ["durak"],
     ),
@@ -60,7 +68,8 @@ TOOLS = [
     ),
     _tool(
         "aktarmasiz_hatlar",
-        "Bir duraktan başka bir durağa aktarma yapmadan giden hatları bulur. İki durak gerekir.",
+        "İki durak arasında aktarma yapmadan, tek vasıtayla, direkt giden hatları bulur. "
+        "Soruda iki durak adı varsa bu fonksiyon.",
         {"baslangic": _text("Binilecek durağın adı"), "varis": _text("İnilecek durağın adı")},
         ["baslangic", "varis"],
     ),

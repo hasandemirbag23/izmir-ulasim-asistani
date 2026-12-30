@@ -15,24 +15,107 @@ _EXAMPLES = [
     ("Şirinyer Aktarma'dan 45 dakikada ne kalkar", "yaklasan_seferler",
      {"durak": "Şirinyer Aktarma", "dakika": 45}),
     ("Otogar'dan sırada ne var", "yaklasan_seferler", {"durak": "Otogar"}),
+    ("peki ondan sonraki sefer?", "sonraki_seferler", {}),
     ("302 Egekent 2 durağına ne zaman gelir", "yaklasan_seferler",
      {"durak": "Egekent 2", "hat": "302"}),
+    ("otogar durağına 54 kaç dakika sonra gelir", "yaklasan_seferler",
+     {"durak": "otogar", "hat": "54"}),
     ("otogar durağında neler duruyor", "duraktan_gecen_hatlar", {"durak": "otogar"}),
+    ("Egekent 2 durağını kullanan otobüsler", "duraktan_gecen_hatlar", {"durak": "Egekent 2"}),
+    ("Şirinyer Aktarma'dan hangi otobüsler geçer", "duraktan_gecen_hatlar",
+     {"durak": "Şirinyer Aktarma"}),
     ("302 kaçta başlıyor", "hattin_ilk_son_seferi", {"hat": "302"}),
     ("egekent 2 den otogara direkt var mı", "aktarmasiz_hatlar",
      {"baslangic": "egekent 2", "varis": "otogar"}),
+    ("Şirinyer Aktarma Otogar arası tek vasıta var mı", "aktarmasiz_hatlar",
+     {"baslangic": "Şirinyer Aktarma", "varis": "Otogar"}),
+    ("Otogar'dan binip Egekent 2'ye aktarmasız gidilir mi", "aktarmasiz_hatlar",
+     {"baslangic": "Otogar", "varis": "Egekent 2"}),
     ("302 nerede kaldı", "kapsam_disi", {"konu": "canlı konum"}),
     ("selam", "kapsam_disi", {"konu": "sohbet"}),
 ]
 
 
-def tool_selection_messages(question: str, with_examples: bool = True) -> list[dict]:
+WRITE_ANSWER = """Sana bir toplu taşıma sorgusunun sonucu verilir. \
+Sonucu kullanıcıya kısa ve doğal Türkçe cümlelerle aktar.
+- Yalnızca verilen bilgileri kullan. Saatleri, hat numaralarını ve durak adlarını aynen yaz.
+- En fazla üç cümle yaz. Liste, başlık ve soru yazma."""
+
+_ANSWER_EXAMPLES = [
+    ("""Durak: Otogar
+Süre: önümüzdeki 20 dakika
+Toplam sefer: 7
+302 | Egekent 2 yönü | 09:14 | 4 dakika sonra
+54 | Şirinyer yönü | 09:16 | 6 dakika sonra""",
+     "Otogar durağından önümüzdeki 20 dakikada 7 sefer var. İlk olarak 302 numaralı hat "
+     "Egekent 2 yönüne saat 09:14 seferini yapacak, yani 4 dakika sonra. Ardından 54 numaralı "
+     "hat Şirinyer yönüne saat 09:16 seferiyle kalkacak."),
+    ("""Durak: Otogar
+Sonraki seferler
+302 | Egekent 2 yönü | 09:29 | 19 dakika sonra""",
+     "Otogar durağından sonraki sefer 302 numaralı hattın Egekent 2 yönüne saat 09:29 seferi, "
+     "yani 19 dakika sonra."),
+    ("""Hat: 54
+Gün: bugün
+Şirinyer yönü | ilk 06:10 | son 23:45
+Otogar yönü | ilk 06:40 | son 00:20 (ertesi gün)""",
+     "54 hattında bugün Şirinyer yönüne ilk sefer saat 06:10, son sefer saat 23:45. "
+     "Otogar yönüne ise ilk sefer saat 06:40, son sefer ertesi gün saat 00:20."),
+    ("""Durak: Egekent 2
+Toplam hat: 3
+Otobüs: 54, 302
+Tramvay: Sahil Tramvayı""",
+     "Egekent 2 durağından toplam 3 hat geçiyor. Otobüs hatları 54 ve 302, "
+     "tramvay hattı ise Sahil Tramvayı."),
+    ("""Biniş: Otogar
+İniş: Egekent 2
+Toplam aktarmasız hat: 2
+302 | Egekent 2 yönü | 9 durak
+54 | Şirinyer yönü | 12 durak""",
+     "Evet, Otogar durağından Egekent 2 durağına aktarmasız giden 2 hat var. En kısası "
+     "302 numaralı hat, Egekent 2 yönüne 9 durak sürüyor. Diğeri 54 numaralı hat, Şirinyer "
+     "yönüne 12 durak."),
+    ("""Biniş: Egekent 2
+İniş: Şirinyer
+Toplam aktarmasız hat: 1
+54 | Şirinyer yönü | 6 durak""",
+     "Evet, Egekent 2 durağından Şirinyer durağına aktarmasız giden 1 hat var: "
+     "54 numaralı hat, Şirinyer yönüne 6 durak."),
+]
+
+
+def answer_messages(facts: str) -> list[dict]:
+    messages = [{"role": "system", "content": WRITE_ANSWER}]
+    for given, written in _ANSWER_EXAMPLES:
+        messages.append({"role": "user", "content": given})
+        messages.append({"role": "assistant", "content": written})
+    messages.append({"role": "user", "content": facts})
+    return messages
+
+
+def _call_messages(question: str, name: str, arguments: dict) -> list[dict]:
+    return [
+        {"role": "user", "content": question},
+        {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [{"function": {"name": name, "arguments": arguments}}],
+        },
+        {"role": "tool", "tool_name": name, "content": "tamam"},
+        {"role": "assistant", "content": "Tamam."},
+    ]
+
+
+def tool_selection_messages(
+    question: str,
+    previous: tuple[str, str, dict] | None = None,
+    with_examples: bool = True,
+) -> list[dict]:
+    """previous: bir önceki soru, çağrılan fonksiyon ve parametreleri (sohbet bağlamı)."""
     messages = [{"role": "system", "content": SELECT_TOOL}]
-    for text, name, arguments in _EXAMPLES if with_examples else []:
-        call = {"function": {"name": name, "arguments": arguments}}
-        messages.append({"role": "user", "content": text})
-        messages.append({"role": "assistant", "content": "", "tool_calls": [call]})
-        messages.append({"role": "tool", "tool_name": name, "content": "tamam"})
-        messages.append({"role": "assistant", "content": "Tamam."})
+    for example in _EXAMPLES if with_examples else []:
+        messages += _call_messages(*example)
+    if previous:
+        messages += _call_messages(*previous)
     messages.append({"role": "user", "content": question})
     return messages

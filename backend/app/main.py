@@ -1,6 +1,8 @@
 """Web API."""
 
 import logging
+import threading
+from collections.abc import Iterable
 from contextlib import asynccontextmanager
 from datetime import datetime
 from typing import Annotated
@@ -8,9 +10,12 @@ from typing import Annotated
 import psycopg
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
+from fastapi.sse import EventSourceResponse, ServerSentEvent
 from psycopg_pool import PoolTimeout
 
 from . import queries
+from .assistant.llm import LanguageModel, ModelUnavailable
+from .assistant.service import Assistant, ChatRequest
 from .db import Database
 from .models import (
     Departure,
@@ -31,8 +36,19 @@ logger = logging.getLogger("app")
 async def lifespan(app: FastAPI):
     app.state.db = Database()
     app.state.db.open()
+    app.state.llm = LanguageModel()
+    # Model arka planda belleğe alınır; ilk soruyu soran kullanıcı yüklenmesini beklemez.
+    threading.Thread(target=_warm_up, args=(app.state.llm,), daemon=True).start()
     yield
+    app.state.llm.close()
     app.state.db.close()
+
+
+def _warm_up(llm: LanguageModel) -> None:
+    try:
+        llm.warm_up()
+    except ModelUnavailable as error:
+        logger.warning("model önceden yüklenemedi: %s", error)
 
 
 app = FastAPI(title="İzmir Toplu Taşıma Asistanı", lifespan=lifespan)
@@ -42,12 +58,17 @@ def get_db(request: Request) -> Database:
     return request.app.state.db
 
 
+def get_assistant(request: Request) -> Assistant:
+    return Assistant(request.app.state.db, request.app.state.llm)
+
+
 def get_now() -> datetime:
     return datetime.now(ISTANBUL)
 
 
 Db = Annotated[Database, Depends(get_db)]
 Now = Annotated[datetime, Depends(get_now)]
+Chat = Annotated[Assistant, Depends(get_assistant)]
 SearchText = Annotated[str, Query(min_length=1, max_length=100)]
 
 
@@ -99,3 +120,9 @@ def get_route(db: Db, now: Now, route_id: int) -> RouteDetail:
 @app.get("/api/direct")
 def get_direct_routes(db: Db, origin: int, destination: int) -> list[DirectRoute]:
     return queries.direct_routes(db, origin, destination)
+
+
+@app.post("/api/chat", response_class=EventSourceResponse)
+def chat(assistant: Chat, now: Now, request: ChatRequest) -> Iterable[ServerSentEvent]:
+    for event in assistant.answer(request, now):
+        yield ServerSentEvent(event=event.type, data=event.data)
