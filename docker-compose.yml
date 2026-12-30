@@ -50,10 +50,15 @@ services:
       timeout: 5s
       retries: 40
 
-  # Modeli ilk çalıştırmada indirir (yaklaşık 1,4 GB) ve kapanır.
+  # Modeli ilk çalıştırmada indirir (yaklaşık 1,4 GB) ve kapanır. Model zaten varsa
+  # internete çıkmaz, böylece uygulama çevrimdışı da açılır.
   model-indir:
     image: ollama/ollama:0.40.26
-    entrypoint: ["ollama", "pull", "${LLM_MODEL:-qwen3:1.7b}"]
+    entrypoint:
+      - sh
+      - -c
+      - ollama show "$$0" > /dev/null 2>&1 || ollama pull "$$0"
+      - ${LLM_MODEL:-qwen3:1.7b}
     environment:
       OLLAMA_HOST: http://ollama:11434
     depends_on:
