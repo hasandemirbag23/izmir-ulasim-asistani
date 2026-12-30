@@ -1,0 +1,97 @@
+"""Modelin sorudan çıkardığı durak ve hat adlarını veritabanındaki kayıtlarla eşleştirme."""
+
+import re
+
+from .. import queries
+from ..db import TimedDatabase
+from ..models import RouteSummary, StationSummary
+from ..text import name_variants, normalize
+
+MAX_OPTIONS = 6
+
+_STATION_WORDS = re.compile(r"\b(durak|durag|istasyon)\w*|^(binip|inip)\b|\barasi$")
+_NOTHING = re.compile(r"(?!)")
+_ROUTE_WORDS = re.compile(r"\b(hat|hatt|numara|nolu|otobus|sefer)(i|in|inin|li|u|un|unun|leri)?\b")
+
+
+def complete_station_name(db: TimedDatabase, name: str, question: str) -> str:
+    """Model adı yarım aldıysa sorudaki tam hale tamamlar: "Toki Evleri" -> "toki evleri son durak".
+
+    Yalnızca soruda yan yana geçen sözcükler eklenir ve sonuç veritabanında aynen
+    varsa kabul edilir; yani ad tahmin edilmez.
+    """
+    words, wanted = normalize(question).split(), normalize(name).split()
+    starts = [
+        i
+        for i in range(len(words) - len(wanted) + 1)
+        if all(w.startswith(p) for w, p in zip(words[i:], wanted, strict=False))
+    ]
+    longer: dict[str, int] = {}  # aranacak biçim -> kaç sözcükten geldiği
+    for start in starts:
+        end = start + len(wanted)
+        for left in range(max(0, start - 3), start + 1):
+            for right in range(end, min(len(words), end + 3) + 1):
+                if right - left > len(wanted):
+                    for variant in name_variants(" ".join(words[left:right]), _NOTHING):
+                        longer.setdefault(variant, right - left)
+    if not longer:
+        return name
+    known = queries.existing_station_names(db, list(longer))
+    return max(known, key=lambda n: longer[n], default=name)
+
+
+def split_two_stations(db: TimedDatabase, name: str) -> tuple[str, str] | None:
+    """Model iki durağı tek ad sandıysa ayırır: "Seydiköy Heykel" -> (seydikoy, heykel)."""
+    words = normalize(name).split()
+    splits = [(" ".join(words[:i]), " ".join(words[i:])) for i in range(1, len(words))]
+    if not splits:
+        return None
+    known = set(queries.existing_station_names(db, [part for split in splits for part in split]))
+    valid = [split for split in splits if split[0] in known and split[1] in known]
+    return valid[0] if len(valid) == 1 else None
+
+
+def route_in_question(db: TimedDatabase, question: str, station: str) -> RouteSummary | None:
+    """Modelin atladığı hat numarası: süre olmayan, durak adına ait olmayan tek sayı."""
+    without_durations = re.sub(r"\b\d+ ?(dk|dakika\w*|saat\w*)", " ", normalize(question))
+    numbers = set(re.findall(r"\b\d{1,3}\b", without_durations)) - set(normalize(station).split())
+    if len(numbers) != 1:
+        return None
+    routes = queries.routes_by_label(db, list(numbers))
+    return routes[0] if len(routes) == 1 else None
+
+
+def find_stations(db: TimedDatabase, name: str) -> list[StationSummary]:
+    """Tek sonuç: bulundu. Birden çok: kullanıcıya sorulmalı. Boş: yok."""
+    variants = name_variants(name, _STATION_WORDS)
+    if exact := queries.stations_by_name(db, variants):
+        return exact[:MAX_OPTIONS]
+    return queries.search_stations(db, variants[1] if len(variants) > 1 else name, MAX_OPTIONS)
+
+
+def find_routes(db: TimedDatabase, name: str) -> list[RouteSummary]:
+    variants = name_variants(name, _ROUTE_WORDS)
+    if exact := queries.routes_by_label(db, variants):
+        return exact
+    for kind, route_type in (("metro", 1), ("tramvay", 0)):
+        # Model eki yanlış yerden kesebiliyor: "metronun" -> "metron"
+        if any(v.startswith(kind) and len(v) <= len(kind) + 3 for v in variants):
+            return queries.routes_by_type(db, route_type)
+    if any(c.isdigit() for c in name):  # olmayan bir hat numarası benzeriyle değiştirilmez
+        return []
+    for variant in variants:
+        found = queries.search_routes(db, variant, MAX_OPTIONS)
+        if matching := [r for r in found if variant in normalize(f"{r.label} {r.long_name}")]:
+            return matching
+    return []
+
+
+def split_route_from_station(db: TimedDatabase, name: str) -> tuple[RouteSummary, str] | None:
+    """Model hat numarasını durak adına katmışsa ayırır: "72 Konak" -> (72, Konak)."""
+    first, _, rest = name.strip().partition(" ")
+    if not rest or not any(c.isdigit() for c in first):
+        return None
+    if queries.stations_by_name(db, [normalize(name)]):  # "19 Mayıs" gibi gerçek bir durak
+        return None
+    routes = queries.routes_by_label(db, [normalize(first)])
+    return (routes[0], rest) if len(routes) == 1 else None

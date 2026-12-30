@@ -1,0 +1,52 @@
+"""Türkçe metin karşılaştırma yardımcıları."""
+
+import re
+import unicodedata
+from difflib import get_close_matches
+
+_TURKISH = str.maketrans({"İ": "i", "I": "i", "ı": "i"})
+
+# Ad sonuna gelebilen ekler, uzundan kısaya. Yalnızca eksiz hali veritabanında
+# gerçekten varsa kullanılır; tek başına bir adı değiştirmez.
+_SUFFIXES = (
+    "sindan", "sinden", "ndan", "nden", "daki", "deki", "nin", "nun", "dan", "den", "tan", "ten",
+    "sina", "sine", "in", "un", "na", "ne", "ya", "ye", "da", "de", "ta", "te", "a", "e",
+)
+
+
+def normalize(value: str) -> str:
+    """Veritabanındaki normalize_tr() ile aynı sonucu verir."""
+    decomposed = unicodedata.normalize("NFKD", value.translate(_TURKISH).lower())
+    plain = "".join(c for c in decomposed if not unicodedata.combining(c))
+    return re.sub(r"[^a-z0-9]+", " ", plain).strip()
+
+
+def name_variants(name: str, ignored_words: re.Pattern[str]) -> list[str]:
+    """Aranacak biçimler: yazıldığı gibi, "durağı/hattı" sözcüğü atılmış, son eki atılmış."""
+    text = normalize(name)
+    bare = " ".join(ignored_words.sub(" ", text).split()) or text
+    stripped = [bare[: -len(s)].strip() for s in _SUFFIXES if bare.endswith(s)]
+    return list(dict.fromkeys([text, bare, *(s for s in stripped if len(s) >= 3)]))
+
+
+def ground_name(name: str, text: str) -> str | None:
+    """Modelin verdiği adı sorudaki sözcüklere dayandırır, dayanmıyorsa None döner.
+
+    Modelin bir harfini bozduğu sözcük ("Cevidet") sorudaki haliyle ("cevdet") düzeltilir;
+    soruda hiç geçmeyen bir ad uydurulmuş sayılır.
+    """
+    words = normalize(text).split()
+    grounded = []
+    for part in normalize(name).split():
+        if part.isdigit():
+            if part not in words:
+                return None
+        elif not any(word.startswith(part[: max(3, len(part) - 2)]) for word in words):
+            close = get_close_matches(part, words, n=1, cutoff=0.8)
+            if not close:
+                return None
+            part = close[0]
+        grounded.append(part)
+    if not grounded:
+        return None
+    return name if grounded == normalize(name).split() else " ".join(grounded)
