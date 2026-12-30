@@ -51,9 +51,10 @@ class LanguageModel:
         except httpx.HTTPError as error:
             raise ModelUnavailable(str(error)) from error
         calls = response.json()["message"].get("tool_calls")
-        if not calls:
+        function = calls[0]["function"] if calls else {}
+        # Küçük model, kendisine tanıtılmamış bir fonksiyon adı da uydurabilir.
+        if function.get("name") not in {t["function"]["name"] for t in tools}:
             return None
-        function = calls[0]["function"]
         return ToolCall(function["name"], function.get("arguments") or {})
 
     def write_answer(self, facts: str) -> Iterator[str]:
