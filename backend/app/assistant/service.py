@@ -27,6 +27,7 @@ from ..text import (
 )
 from . import answers, limits
 from .llm import LanguageModel, ModelUnavailable, ToolCall
+from .mentions import Mention, find_mentions
 from .resolve import (
     MAX_OPTIONS,
     area_around,
@@ -37,7 +38,6 @@ from .resolve import (
     has_far_namesakes,
     is_station,
     name_as_asked,
-    origin_and_destination,
     route_in_question,
     split_route_from_station,
     split_two_stations,
@@ -81,7 +81,9 @@ class Context(BaseModel):
     """Sohbetin hatırlanan kısmı. Sunucuda saklanmaz; tarayıcı her soruda geri gönderir."""
 
     question: str = Field(max_length=300)
-    call: Call
+    call: Call | None = None  # henüz hiçbir soru cevaplanmadıysa boş
+    # Son mesaj cevaplanamadıysa ya da yalnızca bir sayı sorduysa; "nasıl yok" bunu sorar.
+    last: Literal["refused", "counted"] | None = None
     asked_slot: Slot | None = None  # "hangisi?" diye sorulduysa cevap beklenen alan
     options: list[int] = Field(default_factory=list, max_length=MAX_OPTIONS)
     listed_until: AwareDatetime | None = None  # "ondan sonraki" sorusu buradan devam eder
@@ -103,8 +105,8 @@ class Event(BaseModel):
 class _Reply(Exception):
     """Cevap modele yazdırılmadan, sabit bir cümleyle bitiyor."""
 
-    def __init__(self, text: str, result: dict | None = None) -> None:
-        self.text, self.result = text, result
+    def __init__(self, text: str) -> None:
+        self.text = text
 
 
 class _Ask(Exception):
@@ -133,6 +135,8 @@ class _Conversation:
         )
         self._question = request.message  # belirsizlik cevabında asıl soruya döner
         self._listed_until: datetime | None = None
+        self._counted = False
+        self._mentions: list[Mention] = []
         self._timings: dict[str, float] = {}
         self._areas: dict[str, list[Place]] = {}  # durak yerine semt söylendiyse o semtin durakları
 
@@ -158,8 +162,12 @@ class _Conversation:
                 context = Context(
                     question=self._question, call=call, listed_until=self._listed_until
                 )
-            if reply.result:
-                yield Event(type="result", data=reply.result)
+            elif last := "counted" if self._counted else (
+                "refused" if reply.text in limits.REFUSALS else None
+            ):
+                context = (context or Context(question=self._question)).model_copy(
+                    update={"last": last}
+                )
             yield Event(type="token", data={"text": reply.text})
         except _Ask as ask:
             context = Context(
@@ -198,17 +206,30 @@ class _Conversation:
         if reply := limits.unanswerable(self._message):
             raise _Reply(reply)
         if self._context and limits.is_objection(self._message):
+            if self._context.last == "counted":
+                raise _Reply(limits.WHY_COUNTED)
+            if self._context.last == "refused" or not self._context.call:
+                raise _Reply(limits.WHY_REFUSED)
             raise _Reply(self._explain(self._context.call))
+        if counted := self._count():
+            return counted
         yield Event(type="step", data={"text": "Soru anlaşılıyor"})
+        text, self._mentions = find_mentions(self._db, self._message)
+        if (kinds := limits.asked_kinds(self._message)) and not self._mentions and (
+            self._context and self._context.call and self._context.call.station_id
+            and self._context.call.tool in ("duraktan_gecen_hatlar", "yaklasan_seferler")
+        ):
+            raise _Reply(self._kinds_around(self._context.call, kinds))
         started = time.perf_counter()
-        selected = self._llm.select_tool(self._message, self._previous())
+        selected = self._llm.select_tool(text, self._previous())
         if selected and selected.name == "sonraki_seferler" and not self._continues_list():
             # "Erez durağından bir sonraki araç" önceki listenin devamı değil, yeni bir sorudur.
-            selected = self._llm.select_tool(self._message, excluded=("sonraki_seferler",))
+            selected = self._llm.select_tool(text, excluded=("sonraki_seferler",))
         self._timings["select_tool_ms"] = _since(started)
-        logger.info("soru=%r secilen=%s", self._message, selected)
-        if selected is None or selected.name not in ("aktarmasiz_hatlar", "sonraki_seferler"):
-            selected = self._as_journey(selected) or selected
+        logger.info("soru=%r modele=%r secilen=%s", self._message, text, selected)
+        if self._journey() and limits.may_ask_journey(self._message):
+            origin, destination = self._journey()
+            selected = ToolCall("aktarmasiz_hatlar", {"baslangic": origin, "varis": destination})
         if selected is None or selected.name in ("kapsam_disi", "eksik_bilgi"):
             selected = self._without_model(gave_up=not selected or selected.name == "kapsam_disi")
         if selected is None:
@@ -217,6 +238,24 @@ class _Conversation:
         if selected.name == "sonraki_seferler":
             return "next"
         return self._to_call(selected)
+
+    def _count(self) -> Call | None:
+        """"Kaç durak var?", "Buca'da kaç durak var?", "kaç metro hattı var?" """
+        asked = limits.asked_count(self._message)
+        if not asked:
+            return None
+        place, what, kind = asked
+        if place:
+            area = find_area(self._db, place) if what == "durak" and not kind else None
+            if area is None:
+                return None  # "72 kaç durak", "bu duraktan kaç hat geçiyor": modele kalır
+            self._counted = True
+            raise _Reply(f"Adı “{area[0]}” ile başlayan {len(area[1])} durak var.")
+        before = self._context.call if self._context else None
+        if before and before.route_id and what == "durak" and not kind:
+            return Call(tool="hat_guzergahi", route=before.route, route_id=before.route_id)
+        self._counted = True
+        raise _Reply(answers.totals(queries.totals(self._db), what, kind))
 
     def _explain(self, call: Call) -> str:
         """"Nasıl yok?", "emin misin?": önceki cevabın neye dayandığı."""
@@ -239,14 +278,14 @@ class _Conversation:
             "kastettiyseniz durağın adını yazar mısınız?"
         )
 
-    def _as_journey(self, selected: ToolCall | None) -> ToolCall | None:
-        """Model anlamadı ya da hat sordu sandı ama soru "X'ten Y'ye" biçiminde mi?"""
-        if selected and selected.name in ("yaklasan_seferler", "duraktan_gecen_hatlar"):
-            return None
-        if not limits.may_ask_journey(self._message):
-            return None
-        pair = origin_and_destination(self._db, self._message)
-        return pair and ToolCall("aktarmasiz_hatlar", {"baslangic": pair[0], "varis": pair[1]})
+    def _journey(self) -> tuple[str, str] | None:
+        """Soruda hem çıkılan hem gidilen yer varsa ikisi: "Buca'dayım, Konak'a ..." """
+        places = [m for m in self._mentions if not m.is_route]
+        if len(places) == 2 and re.search(r"\barasi", normalize(self._message)):
+            return places[0].name, places[1].name  # "Evka 3 Konak arası"
+        origin = next((m.name for c in ("from", "at") for m in places if m.case == c), None)
+        destination = next((m.name for m in places if m.case == "to"), None)
+        return (origin, destination) if origin and destination else None
 
     def _without_model(self, gave_up: bool) -> ToolCall | None:
         """Model "ad eksik" ya da "kapsam dışı" dediğinde soruya bir de kod bakar.
@@ -264,6 +303,9 @@ class _Conversation:
                 return ToolCall("duraktan_gecen_hatlar", {"durak": station})
             if not gave_up:
                 return ToolCall("yaklasan_seferler", {"durak": station})
+        places = [m for m in self._mentions if not m.is_route]
+        if len(places) == 1:  # adı bilinen bir duraktan ne geçtiği soruluyor
+            return ToolCall("yaklasan_seferler", {"durak": places[0].name})
         if gave_up and not limits.lacks_only_a_name(question):
             return None
         return ToolCall(limits.intended_tool(question), {})
@@ -306,7 +348,7 @@ class _Conversation:
         return context.call.model_copy(update={context.asked_slot: name})
 
     def _previous(self) -> tuple[str, str, dict] | None:
-        if self._context is None:
+        if self._context is None or self._context.call is None:
             return None
         call = self._context.call
         arguments = {
@@ -340,13 +382,23 @@ class _Conversation:
             return ground_name(value, self._message)
 
         call = Call(
-            tool=selected.name,
+            tool=self._feasible(selected.name),
             station=name("durak") or name("baslangic"),
             destination=name("varis"),
             route=name("hat"),
             minutes=min(asked_minutes(self._message) or DEFAULT_MINUTES, MAX_MINUTES),
             day=asked_day(self._message, today),
         )
+        self._use_mentions(call)
+        if call.station and limits.is_vehicle_word(call.station) and not re.search(
+            r"\b(metro|tramvay) (durag|durak|istasyon)", normalize(self._message)
+        ):
+            call.station, call.route = None, call.station
+            if call.tool == "yaklasan_seferler" and limits.asks_first_or_last(self._message):
+                call.tool = "hattin_ilk_son_seferi"
+        same = normalize(call.station or "") == normalize(call.destination or "")
+        if call.station and same and normalize(self._message).count(normalize(call.station)) < 2:
+            call.station = None  # model tek yeri iki kez yazmış; nereden binileceği sorulur
         if call.station and call.destination and is_reversed(
             call.station, call.destination, self._message
         ):
@@ -359,6 +411,23 @@ class _Conversation:
                 call.tool = "duraktan_gecen_hatlar"
         if call.tool == "aktarmasiz_hatlar":
             self._recover_name(call, arguments)
+        if call.tool == "yaklasan_seferler" and call.route and not call.station and (
+            not before and limits.asks_first_or_last(self._message)
+        ):
+            call.tool = "hattin_ilk_son_seferi"
+        if call.tool in ROUTE_TOOLS and not call.route:
+            # "metronun son seferi": hat numarası yok ama tür söylenmiş
+            kind = re.search(r"\b(metro|tramvay)", normalize(self._message))
+            call.route = kind and kind.group()
+        if call.tool == "hat_guzergahi" and call.station and not call.route and (
+            limits.asks_passing_routes(self._message)
+        ):
+            call.tool = "duraktan_gecen_hatlar"  # "hangi hatlar Market'ten geçiyor"
+        if call.tool == "yaklasan_seferler" and not (call.station or call.route) and (
+            limits.asks_first_or_last(self._message)
+            and (route := route_in_question(self._db, self._message, ""))
+        ):
+            call.tool, call.route = "hattin_ilk_son_seferi", route.label
         # Söylenmeyen durak ya da hat önceki sorudan tamamlanır: "peki hangi hatlar geçiyor?"
         if before and call.tool not in ROUTE_TOOLS and not call.station:
             call.station, call.station_id = before.station, before.station_id
@@ -369,6 +438,70 @@ class _Conversation:
         if call.tool == "hattin_ilk_son_seferi":
             call.station = None
         return call
+
+    def _kinds_around(self, call: Call, kinds: list[str]) -> str:
+        """Konuşulan durakta sorulan araç türü var mı, yoksa en yakın hangi durakta?"""
+        found = queries.kinds_nearby(self._db, call.station_id, WALK_METERS)
+        sentences = []
+        for code, label in answers.ROUTE_KINDS.items():
+            if normalize(label) not in kinds:
+                continue
+            kind = label.lower()
+            nearest = next((r for r in found if r["route_type"] == code), None)
+            if nearest is None:
+                text = (
+                    f"{call.station} durağından ve {WALK_METERS} metre çevresinden {kind} "
+                    "geçmiyor."
+                )
+            elif nearest["meters"] == 0:
+                text = f"{call.station} durağından {nearest['routes']} {kind} hattı geçiyor."
+            else:
+                text = (
+                    f"{call.station} durağından {kind} geçmiyor; en yakını "
+                    f"{nearest['meters']} metre uzaktaki {nearest['name']} durağı "
+                    f"({nearest['routes']} {kind} hattı)."
+                )
+            sentences.append(text)
+        note = " Uzaklıklar kuş uçuşudur." if any("metre uzak" in s for s in sentences) else ""
+        return " ".join(sentences) + note
+
+    def _feasible(self, tool: str) -> str:
+        """Seçilen fonksiyon sorudaki adlarla çalışabilir mi?
+
+        Yalnızca bir durak söylenmişse güzergâh (hat gerekir) ya da aktarmasız hat (gidilecek
+        yer gerekir) sorgulanamaz; o durakla cevaplanabilen soru duraktan geçen hatlardır.
+        """
+        if len(self._mentions) != 1 or self._mentions[0].is_route:
+            return tool
+        has_number = re.search(r"\d", normalize(self._message).replace(
+            normalize(self._mentions[0].name), ""
+        ))
+        if tool == "hat_guzergahi" and not has_number:
+            return "duraktan_gecen_hatlar"
+        if tool == "aktarmasiz_hatlar" and self._mentions[0].case != "to" and (
+            limits.asks_which_routes(self._message)
+        ):
+            return "duraktan_gecen_hatlar"
+        return tool
+
+    def _use_mentions(self, call: Call) -> None:
+        """Model adı hiç vermediyse ya da bozduysa soruda bulunan tek ad kullanılır."""
+        places = [m.name for m in self._mentions if not m.is_route]
+        routes = [m.name for m in self._mentions if m.is_route]
+        if call.tool in ("yaklasan_seferler", "duraktan_gecen_hatlar") and len(places) == 1:
+            call.station = places[0]
+        if not routes and call.route and not re.search(r"\d", call.route):
+            # Model "121 gece en geç" sorusunda hattı "gece", durağı "121" sanabiliyor.
+            if call.station and call.station.isdigit():
+                call.station = None
+            if route := route_in_question(self._db, self._message, call.station or ""):
+                routes = [route.label]
+            elif not find_routes(self._db, call.route):
+                call.route = None  # "sabah" gibi bir söz; hangi hat olduğu sorulur
+        if len(routes) == 1 and call.tool != "aktarmasiz_hatlar":
+            call.route = routes[0]
+            if call.station and normalize(call.station) in normalize(routes[0]):
+                call.station = None  # "Konak Tramvayı" bir hattır, durak değil
 
     def _recover_name(self, call: Call, arguments: dict) -> None:
         """Model iki ad verdi ama biri soruda yoksa ("Üçyol" -> "Threeyol") soruda aranır."""
@@ -485,15 +618,15 @@ class _Conversation:
                 return self._itinerary(call)
             case "aktarmasiz_hatlar":
                 if self._areas:
-                    raise self._between_areas(call)
+                    return self._between_areas(call)
                 found = queries.direct_routes(self._db, call.station_id, call.destination_id)
                 if not found:
-                    raise self._between_areas(call)
+                    return self._between_areas(call)
                 return answers.direct_routes(call.station, call.destination, found), _result(
                     "direct", call, routes=found
                 )
 
-    def _between_areas(self, call: Call) -> _Reply:
+    def _between_areas(self, call: Call) -> tuple[Facts, dict]:
         """Semtler arasındaki hatlar. "Yok" demeden önce tek durağın da çevresine bakılır."""
         slots = ("station", "destination")
         areas = [
@@ -516,16 +649,12 @@ class _Conversation:
                 self._db, *([p.id for p in side] for side in around)
             )
         if not found:
-            return _Reply(
+            raise _Reply(
                 f"Hayır, veriye göre {call.station} ile {call.destination} arasında aktarmasız hat "
                 f"yok. {WALK_METERS} metre yakınlarındaki duraklara da baktım."
             )
-        best = found[0]
-        return _Reply(
-            f"{call.station} ile {call.destination} çevresindeki duraklar arasında aktarmasız "
-            f"{len(found)} hat var. En az duraklı olanı {answers.route_name(best.route)}: "
-            f"{best.origin} durağından {best.destination} durağına {best.stop_count} durak.",
-            _result("direct", call, routes=found),
+        return answers.routes_between_areas(call.station, call.destination, found), _result(
+            "direct", call, routes=found
         )
 
     def _ask_which(self, slot: Slot, name: str, linked: set[int]) -> None:

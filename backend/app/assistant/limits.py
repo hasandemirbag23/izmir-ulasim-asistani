@@ -6,9 +6,10 @@ from typing import Literal
 from ..text import normalize
 
 OUT_OF_SCOPE = (
-    "Bu bilgi elimdeki veride yok. Yalnızca İzmir'deki otobüs, metro ve tramvayın tarifeli "
-    "seferleri hakkında bilgi verebilirim: bir duraktan yaklaşan seferler, duraktan geçen "
-    "hatlar, bir hattın güzergâhı, ilk ve son seferi, iki durak arasında aktarmasız hatlar."
+    "Bu soruya elimdeki tarife verisiyle cevap veremiyorum. İzmir'deki otobüs, metro ve "
+    "tramvayın tarifeli seferleri hakkında şunları sorabilirsiniz: bir duraktan yaklaşan "
+    "seferler, duraktan geçen hatlar, bir hattın güzergâhı, ilk ve son seferi, iki durak "
+    "arasında aktarmasız hatlar."
 )
 LIVE = (
     "Araçların anlık konumunu ve gecikmelerini bilmiyorum, elimde yalnızca tarife var. "
@@ -36,7 +37,7 @@ _TRAVEL_TIME = re.compile(
     r"\bkac (dakika|dakka|dk|saat)\w* (ulas|vari|gidi|gider|surer|surede)"
     r"|\bvar(maya|mak|mamiz|mama)\b.*\bkac (dakika|dakka|dk|saat)|\bne kadar sur(er|ede)\b"
 )
-_NEAREST = re.compile(r"\b(en|daha) yakin\b")
+_NEAREST = re.compile(r"\b(en|daha) yakin\b(?! (saat|sefer|zaman|vakit))")
 _LIVE = re.compile(
     r"\b(nerede|nerde|hangi durakta\w*|gecik\w*|gec (mi|kal\w*)|gec(ti|mis) ?mi|gelmis ?mi"
     r"|gelmedi|yaklasti)\b"
@@ -107,6 +108,45 @@ def lacks_only_a_name(question: str) -> bool:
     )
 
 
+WHY_REFUSED = (
+    "Önceki sorunuza karşılık gelen bir bilgi tarife verisinde olmayabilir ya da soruyu "
+    "anlayamamış olabilirim. Durak ya da hat adını yazarak sorarsanız yeniden bakarım. "
+    "Örneğin: “Konak İskele durağından hangi hatlar geçiyor?”"
+)
+
+WHY_COUNTED = (
+    "Bu sayıyı yayımlanan tarife verisindeki kayıtları sayarak buldum. Aynı adlı karşılıklı "
+    "duraklar tek durak, bir hattın iki yönü tek hat sayılır; bu yüzden başka kaynaklardaki "
+    "sayılardan farklı olabilir."
+)
+
+_COUNTED_THING = r"((?P<kind>otobus|metro|tramvay) ?)?\b(?P<what>durak|durag|istasyon|hat)"
+_COUNTS = [
+    re.compile(pattern)
+    for pattern in (
+        rf"(?P<place>.*?) ?\b(kac|ne kadar) (tane |adet )?{_COUNTED_THING}\w*"
+        r"( var\w*| bulun\w*| mevcut)?( acaba)?",
+        rf"(?P<place>.*?) ?\b{_COUNTED_THING}\w* sayisi\w*( ne\w*| kac\w*)?",
+        r"(?P<place>)(kac|ne kadar) (tane |adet )?(?P<kind>otobus|metro|tramvay)(?P<what>) var",
+    )
+]
+
+
+def asked_count(question: str) -> tuple[str, str, str | None] | None:
+    """"Buca'da kaç durak var" -> ("buca da", "durak", None): yer, sayılan şey, araç türü."""
+    everywhere = r"\b(izmir(de| de)?|toplam\w*|sehirde|veride|sistemde) ?"
+    text = re.sub(everywhere, "", normalize(question))
+    words = text.split()
+    while words and words[0] in _FILLERS and not re.match(r"durak|hat|otobus|ne$", words[0]):
+        words.pop(0)
+    text = " ".join(words)
+    found = next((m for pattern in _COUNTS if (m := pattern.fullmatch(text))), None)
+    if not found:
+        return None
+    what = {"hat": "hat", "": "arac"}.get(found["what"], "durak")
+    return found["place"], what, found["kind"]
+
+
 _OBJECTION = re.compile(
     r"(nasil|niye|neden|nicin) (yok|olmaz)|(emin|ciddi) mi(sin|siniz)|olamaz|olmaz oyle"
     r"|(bu )?(yanlis|dogru degil|sacma)|(hayir )?var ama|(gercekten|cidden)( mi)?( yok( mu)?)?"
@@ -129,7 +169,10 @@ def is_about_trips(question: str) -> bool:
     return (
         re.search(rf"{_VEHICLE.pattern}|{_TRIP_VERB.pattern}|\bkac (dakika|dakka|dk)", text)
         is not None
-        and re.search(r"\bkac|\bne |\bhangi|\bnasil|" + _TRIP_VERB.pattern, text) is not None
+        and re.search(
+            r"\bkac|\bne(ler)?\b|\bhangi|\bnasil|(otobus|araba|arac|metro|tramvay|sefer)\w* var|"
+            + _TRIP_VERB.pattern, text
+        ) is not None
         and _OTHER_TOPIC.search(text) is None
         and refusal(question) != LIVE
     )
@@ -142,8 +185,30 @@ def asks_passing_routes(question: str) -> bool:
     )
 
 
+def asks_which_routes(question: str) -> bool:
+    """Gidilecek yer aranmıyor, yalnızca hatlar soruluyor: "hangi hat var", "hatları neler"."""
+    text = normalize(question)
+    return re.search(r"\b(hat|otobus|numara)", text) is not None and not re.search(
+        r"\b(gid|git|ulas|gotur|birak)", text
+    )
+
+
+def asked_kinds(question: str) -> list[str]:
+    """"metro ya da otobüs yok mu" -> [metro, otobus]; başka bir şey sorulmuyorsa."""
+    text = normalize(question)
+    asks = re.search(r"\b(yok|var|gec(er|iyor|mez|miyor)) ?m[iu]\b", text)
+    if not asks or re.search(r"\d", text):
+        return []
+    return [kind for kind in ("metro", "tramvay", "otobus") if re.search(rf"\b{kind}", text)]
+
+
+def is_vehicle_word(name: str) -> bool:
+    """ "Metro" adında bir durak da var ama "metro kaçta açılıyor" aracı sorar."""
+    return normalize(name) in ("metro", "tramvay")
+
+
 def asks_first_or_last(question: str) -> bool:
-    pattern = r"\b(ilk|son|en (erken|gec)|basl\w*|bit(er|iyor))\b"
+    pattern = r"\b(ilk|son|en (erken|gec)|(basl|bit|acil|kapan)\w*)\b"
     return re.search(pattern, normalize(question)) is not None
 
 

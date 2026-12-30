@@ -4,6 +4,7 @@ from collections import defaultdict
 from datetime import date, datetime
 
 from ..models import Departure, DirectRoute, RouteDirection, ServiceSpan, StationRoute
+from ..text import normalize
 from .verify import Facts, Record
 
 ROUTE_KINDS = {0: "Tramvay", 1: "Metro", 2: "Tren", 3: "Otobüs", 4: "Vapur"}
@@ -25,6 +26,33 @@ def duration(minutes: int) -> str:
 
 def route_name(label: str) -> str:
     return f"{label} numaralı hat" if label.isdigit() else label
+
+
+def totals(counts: dict[int | None, tuple[int, int]], what: str, kind: str | None) -> str:
+    """Verideki toplam hat ya da durak sayısı; tür söylendiyse yalnızca o tür."""
+    def number(count: int) -> str:
+        return f"{count:,}".replace(",", ".")
+
+    index = 0 if what == "hat" else 1
+    names = {normalize(name): code for code, name in ROUTE_KINDS.items()}
+    if what == "arac":
+        routes = number(counts.get(names[kind], (0, 0))[0])
+        shown = kind.replace("otobus", "otobüs")
+        return f"Araç sayısı tarife verisinde yok. Veride {routes} {shown} hattı var."
+    if kind:
+        count = counts.get(names[kind], (0, 0))[index]
+        return f"Veride {number(count)} {kind.replace('otobus', 'otobüs')} " + (
+            "hattı var." if what == "hat" else "durağı var."
+        )
+    parts = ", ".join(
+        f"{ROUTE_KINDS.get(code, 'Diğer').lower()} {number(values[index])}"
+        for code, values in sorted(counts.items(), key=lambda item: -item[1][index])
+        if code is not None
+    )
+    text = f"Veride toplam {number(counts[None][index])} {what} var ({parts})."
+    if what == "durak":
+        text += " Yolun iki yanındaki aynı adlı duraklar tek durak sayılmıştır."
+    return text
 
 
 def _departure_lines(departures: list[Departure]) -> tuple[str, str, list[Record]]:
@@ -115,6 +143,20 @@ def direct_routes(origin: str, destination: str, routes: list[DirectRoute]) -> F
         fallback=f"Evet, {origin} durağından {destination} durağına aktarmasız giden "
         f"{len(routes)} hat var: {sentence}.",
         records=[Record(f"{r.stop_count} durak", (r.route, r.headsign)) for r in shown],
+    )
+
+
+def routes_between_areas(origin: str, destination: str, routes: list[DirectRoute]) -> Facts:
+    """Semtler arası hatlar: her hattın biniş ve iniş durağı farklı olabilir, satırda yazılır."""
+    best = routes[0]
+    return Facts(
+        text=f"Biniş semti: {origin}\nİniş semti: {destination}\n"
+        f"Toplam aktarmasız hat: {len(routes)}\nEn az duraklı: {best.route} | "
+        f"{best.origin} durağından {best.destination} durağına | {best.stop_count} durak",
+        fallback=f"{origin} ile {destination} çevresindeki duraklar arasında aktarmasız "
+        f"{len(routes)} hat var. En az duraklı olanı {route_name(best.route)}: {best.origin} "
+        f"durağından {best.destination} durağına {best.stop_count} durak.",
+        records=[Record(f"{best.stop_count} durak", (best.route,))],
     )
 
 

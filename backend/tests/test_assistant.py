@@ -3,7 +3,14 @@
 import psycopg
 import pytest
 
-from app.assistant.limits import LIVE, NEAREST, OUT_OF_SCOPE, TRAVEL_TIME
+from app.assistant.limits import (
+    LIVE,
+    NEAREST,
+    OUT_OF_SCOPE,
+    TRAVEL_TIME,
+    WHY_COUNTED,
+    WHY_REFUSED,
+)
 from app.assistant.llm import ModelUnavailable, ToolCall
 from app.assistant.resolve import _is_close
 from app.assistant.service import Assistant, ChatRequest
@@ -417,3 +424,59 @@ def test_itiraz_edilince_cevabin_dayanagi_aciklanir(db, message):
 
 def test_onceki_cevap_yokken_itiraz_kapsam_disidir(db):
     assert ask(db, FakeModel(), "nasıl yok")["text"] == OUT_OF_SCOPE
+
+
+@pytest.mark.parametrize(
+    ("question", "expected"),
+    [
+        ("kaç durak var", "Veride toplam 11 durak var"),
+        ("İzmir'de toplam kaç hat var?", "Veride toplam 5 hat var"),
+        ("kaç metro hattı var", "Veride 1 metro hattı var."),
+        ("durak sayısı nedir", "Veride toplam 11 durak var"),
+        ("ne kadar durak var", "Veride toplam 11 durak var"),
+        ("kaç otobüs var", "Araç sayısı tarife verisinde yok."),
+        ("fuarda kaç durak var", "Adı “Fuar” ile başlayan 3 durak var."),
+    ],
+)
+def test_sayi_sorulari(db, question, expected):
+    assert ask(db, FakeModel(), question)["text"].startswith(expected)
+
+
+def test_hat_konusulurken_kac_durak_o_hattin_duraklaridir(db):
+    first = ask(db, FakeModel("hattin_ilk_son_seferi", hat="10"), "10 bugün kaçta başlıyor?")
+    answer = ask(db, FakeModel(), "kaç durak var", context=first["done"]["context"])
+    assert answer["result"]["kind"] == "itinerary"
+
+
+def test_sayiya_itiraz_sayimi_aciklar(db):
+    refused = ask(db, FakeModel(), "Bilet kaç lira?")
+    counted = ask(db, FakeModel(), "kaç durak var", context=refused["done"]["context"])
+    assert ask(db, FakeModel(), "nasıl yok", context=counted["done"]["context"])["text"] == (
+        WHY_COUNTED
+    )
+
+
+def test_red_cevabina_itiraz_onceki_cevapla_karistirilmaz(db):
+    refused = ask(db, FakeModel(), "Bilet kaç lira?")
+    assert ask(db, FakeModel(), "nasıl yok", context=refused["done"]["context"])["text"] == (
+        WHY_REFUSED
+    )
+    model = FakeModel("aktarmasiz_hatlar", baslangic="Göl", varis="Fuar")
+    answered = ask(db, model, "Göl'den Fuar'a nasıl giderim?")
+    refused = ask(db, FakeModel(), "Bilet kaç lira?", context=answered["done"]["context"])
+    text = ask(db, FakeModel(), "nasıl yok", context=refused["done"]["context"])["text"]
+    assert text == WHY_REFUSED
+
+
+@pytest.mark.parametrize("wrong", ["hat_guzergahi", "aktarmasiz_hatlar"])
+def test_adlarla_calisamayacak_fonksiyon_duzeltilir(db, wrong):
+    answer = ask(db, FakeModel(wrong), "Çarşı durağından hangi hatlar geçiyor?")
+    assert answer["result"]["kind"] == "routes"
+
+
+def test_durakta_olmayan_arac_turu_yakin_duraklarda_aranir(db):
+    first = ask(db, FakeModel("duraktan_gecen_hatlar", durak="Göl"), "gölden hangi hatlar geçiyor")
+    text = ask(db, FakeModel(), "metro ya da otobüs yok mu", context=first["done"]["context"])[
+        "text"
+    ]
+    assert "otobüs hattı geçiyor" in text and "500 metre çevresinden metro geçmiyor" in text

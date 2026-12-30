@@ -19,6 +19,7 @@ from .models import (
     StopPoint,
 )
 from .service_time import service_windows, to_datetime, wait_minutes
+from .text import normalize
 
 # f adlı istasyondan geçen hatların özeti.
 _ROUTES_OF_F = """
@@ -219,6 +220,19 @@ WHERE s.search_name = %(name)s OR s.search_name LIKE %(name)s || ' %%'
 ORDER BY s.search_name, s.id
 """
 
+_KNOWN_PLACES = """
+SELECT v AS wanted, bool_or(s.search_name = v) AS exact, min(s.name) AS name
+FROM unnest(%(names)s::text[]) v
+JOIN stations s ON s.search_name = v OR s.search_name LIKE v || ' %%'
+WHERE length(v) >= 4
+GROUP BY v
+"""
+
+_KNOWN_ROUTES = """
+SELECT normalize_tr(label) AS wanted, min(label) AS label
+FROM routes WHERE normalize_tr(label) = ANY(%(names)s) GROUP BY 1
+"""
+
 _WITHIN_WALK = """
 SELECT DISTINCT s.id, s.name, s.lat, s.lon
 FROM stations c
@@ -227,6 +241,28 @@ JOIN stations s
  AND sqrt(power((s.lat - c.lat) * 111300, 2)
           + power((s.lon - c.lon) * 111300 * cos(radians(c.lat)), 2)) <= %(meters)s
 WHERE c.id = ANY(%(stations)s)
+"""
+
+# Durağın kendisinde ve yürüme mesafesinde, her durakta her araç türünden kaç hat var?
+_KINDS_NEARBY = """
+WITH nearby AS (
+    SELECT s.id, s.name,
+           sqrt(power((s.lat - c.lat) * 111300, 2)
+                + power((s.lon - c.lon) * 111300 * cos(radians(c.lat)), 2)) AS meters
+    FROM stations c
+    JOIN stations s ON s.lat BETWEEN c.lat - 0.01 AND c.lat + 0.01
+                   AND s.lon BETWEEN c.lon - 0.01 AND c.lon + 0.01
+    WHERE c.id = %(station)s
+)
+SELECT n.name, round(n.meters)::int AS meters, r.route_type, count(DISTINCT r.id) AS routes
+FROM nearby n
+JOIN stops p ON p.station_id = n.id
+JOIN stop_times st ON st.stop_id = p.id
+JOIN trips t ON t.id = st.trip_id
+JOIN routes r ON r.id = t.route_id
+WHERE n.meters <= %(meters)s
+GROUP BY n.id, n.name, n.meters, r.route_type
+ORDER BY n.meters
 """
 
 # Hangi durak çiftleri arasında aktarmasız hat var?
@@ -261,6 +297,30 @@ SELECT f.route_id, r.label AS route, r.route_type, f.headsign, f.stop_count,
 FROM found f
 JOIN routes r ON r.id = f.route_id
 ORDER BY f.stop_count, length(r.label), r.label
+"""
+
+# Araç türüne göre hat ve istasyon sayısı; türü boş satır genel toplamdır. Durağın türü oradan
+# geçen herhangi bir seferden okunur: bütün seferleri taramak yarım saniyeden uzun sürüyor,
+# bu veride ise aynı durağı (stop_id) paylaşan iki tür yok.
+_TOTALS = """
+WITH stop_types AS (
+    SELECT p.station_id, one.route_type
+    FROM stops p
+    CROSS JOIN LATERAL (
+        SELECT r.route_type
+        FROM stop_times st
+        JOIN trips t ON t.id = st.trip_id
+        JOIN routes r ON r.id = t.route_id
+        WHERE st.stop_id = p.id
+        LIMIT 1
+    ) one
+)
+SELECT r.route_type, count(*) AS routes,
+       (SELECT count(DISTINCT s.station_id) FROM stop_types s
+        WHERE s.route_type = r.route_type) AS stations
+FROM routes r GROUP BY r.route_type
+UNION ALL
+SELECT NULL, (SELECT count(*) FROM routes), (SELECT count(*) FROM stations)
 """
 
 _FEEDS = """
@@ -415,10 +475,36 @@ def area_by_name(db: Database, name: str) -> list[Place]:
     return [Place(**row) for row in db.fetch("semt_ada_gore", _AREA_BY_NAME, {"name": name})]
 
 
+def known_places(db: Database, names: list[str]) -> tuple[dict[str, str], dict[str, str]]:
+    """Adlardan hangileri bir durağın tam adı, hangileri yalnızca başı ("Buca ...")."""
+    exact, starts = {}, {}
+    for row in db.fetch("gecen_duraklar", _KNOWN_PLACES, {"names": names}):
+        words = row["name"].split()
+        shown = next(
+            (
+                part for n in range(1, len(words) + 1)
+                if normalize(part := " ".join(words[:n])) == row["wanted"]
+            ),
+            row["wanted"],
+        )
+        (exact if row["exact"] else starts)[row["wanted"]] = shown
+    return exact, starts
+
+
+def known_routes(db: Database, names: list[str]) -> dict[str, str]:
+    rows = db.fetch("gecen_hatlar", _KNOWN_ROUTES, {"names": names})
+    return {row["wanted"]: row["label"] for row in rows}
+
+
 def within_walk(db: Database, station_ids: list[int], meters: int) -> list[Place]:
     """Verilen durakların kendileri ve yürüme mesafesindeki duraklar."""
     params = {"stations": station_ids, "meters": meters}
     return [Place(**row) for row in db.fetch("yurume_mesafesi", _WITHIN_WALK, params)]
+
+
+def kinds_nearby(db: Database, station_id: int, meters: int) -> list[dict]:
+    """name, meters, route_type, routes; en yakından uzağa. Durağın kendisi 0 metredir."""
+    return db.fetch("yakindaki_turler", _KINDS_NEARBY, {"station": station_id, "meters": meters})
 
 
 def connected_stations(
@@ -441,6 +527,12 @@ def direct_routes_between(
         {"origins": origin_ids, "destinations": destination_ids},
     )
     return [DirectRoute(**row) for row in rows]
+
+
+def totals(db: Database) -> dict[int | None, tuple[int, int]]:
+    """Araç türü -> (hat sayısı, istasyon sayısı); None anahtarı bütün veridir."""
+    rows = db.fetch("toplamlar", _TOTALS)
+    return {row["route_type"]: (row["routes"], row["stations"]) for row in rows}
 
 
 def feeds(db: Database) -> list[FeedInfo]:

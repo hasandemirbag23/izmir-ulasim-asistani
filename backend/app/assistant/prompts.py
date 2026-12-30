@@ -12,30 +12,35 @@ Adı kısaltma, düzeltme, tahmin etme.
 
 # Örnekler düz yazı olarak değil gerçek fonksiyon çağrısı olarak verilir; düz yazı
 # verildiğinde küçük modeller çağrı yapmak yerine o yazıyı taklit edebiliyor.
+# Adlar, mentions.py'nin soruyu yazdığı biçimdedir: "Otogar durağından".
 _EXAMPLES = [
-    ("Şirinyer Aktarma'dan 45 dakikada ne kalkar", "yaklasan_seferler",
+    ("Şirinyer Aktarma durağından 45 dakikada ne kalkar", "yaklasan_seferler",
      {"durak": "Şirinyer Aktarma", "dakika": 45}),
-    ("Otogar'dan sırada ne var", "yaklasan_seferler", {"durak": "Otogar"}),
+    ("Otogar durağında sırada hangi otobüs var", "yaklasan_seferler", {"durak": "Otogar"}),
+    ("Egekent 2 durağında bekliyorum ne zaman otobüs var", "yaklasan_seferler",
+     {"durak": "Egekent 2"}),
     ("peki ondan sonraki sefer?", "sonraki_seferler", {}),
     ("302 Egekent 2 durağına ne zaman gelir", "yaklasan_seferler",
      {"durak": "Egekent 2", "hat": "302"}),
-    ("otogar durağına 54 kaç dakika sonra gelir", "yaklasan_seferler",
-     {"durak": "otogar", "hat": "54"}),
-    ("otogar durağında neler duruyor", "duraktan_gecen_hatlar", {"durak": "otogar"}),
-    ("Egekent 2 durağını kullanan otobüsler", "duraktan_gecen_hatlar", {"durak": "Egekent 2"}),
-    ("Şirinyer Aktarma'dan hangi otobüsler geçer", "duraktan_gecen_hatlar",
+    ("Otogar durağına 54 kaç dakika sonra gelir", "yaklasan_seferler",
+     {"durak": "Otogar", "hat": "54"}),
+    ("Şirinyer Aktarma durağına ilk gelecek araç", "yaklasan_seferler",
      {"durak": "Şirinyer Aktarma"}),
+    ("Otogar durağında neler duruyor", "duraktan_gecen_hatlar", {"durak": "Otogar"}),
+    ("Egekent 2 durağını kullanan otobüsler", "duraktan_gecen_hatlar", {"durak": "Egekent 2"}),
+    ("Şirinyer Aktarma durağından hangi otobüsler geçer", "duraktan_gecen_hatlar",
+     {"durak": "Şirinyer Aktarma"}),
+    ("Otogar durağından kalkan hatlar neler", "duraktan_gecen_hatlar", {"durak": "Otogar"}),
     ("302 kaçta başlıyor", "hattin_ilk_son_seferi", {"hat": "302"}),
-    ("egekent 2 den otogara direkt var mı", "aktarmasiz_hatlar",
-     {"baslangic": "egekent 2", "varis": "otogar"}),
-    ("Şirinyer Aktarma Otogar arası tek vasıta var mı", "aktarmasiz_hatlar",
-     {"baslangic": "Şirinyer Aktarma", "varis": "Otogar"}),
-    ("Otogar'dan binip Egekent 2'ye aktarmasız gidilir mi", "aktarmasiz_hatlar",
+    ("tramvayın son seferi", "hattin_ilk_son_seferi", {"hat": "tramvay"}),
+    ("Egekent 2 durağından Otogar durağına direkt var mı", "aktarmasiz_hatlar",
+     {"baslangic": "Egekent 2", "varis": "Otogar"}),
+    ("Otogar durağından binip Egekent 2 durağına aktarmasız gidilir mi", "aktarmasiz_hatlar",
      {"baslangic": "Otogar", "varis": "Egekent 2"}),
-    ("abi egekent 2ye neyle gidilir", "aktarmasiz_hatlar", {"varis": "egekent 2"}),
+    ("abi Egekent 2 durağına neyle gidilir", "aktarmasiz_hatlar", {"varis": "Egekent 2"}),
     ("302 hangi duraklara uğruyor", "hat_guzergahi", {"hat": "302"}),
     ("54 nereye kadar gider", "hat_guzergahi", {"hat": "54"}),
-    ("302 Şirinyer'e uğrar mı", "hat_guzergahi", {"hat": "302", "durak": "Şirinyer"}),
+    ("302 Şirinyer durağına uğrar mı", "hat_guzergahi", {"hat": "302", "durak": "Şirinyer"}),
     ("dolmuş beklemekten sıkıldık otobüs kaçta burada olur", "eksik_bilgi", {}),
     ("kardeş bizimki ne zaman kalkar", "eksik_bilgi", {}),
     ("bununla oraya gidilir mi", "eksik_bilgi", {}),
@@ -89,6 +94,12 @@ Toplam aktarmasız hat: 1
 54 | Şirinyer yönü | 6 durak""",
      "Evet, Egekent 2 durağından Şirinyer durağına aktarmasız giden 1 hat var: "
      "54 numaralı hat, Şirinyer yönüne 6 durak."),
+    ("""Biniş semti: Egekent
+İniş semti: Şirinyer
+Toplam aktarmasız hat: 5
+En az duraklı: 302 | Egekent Sanayi durağından Şirinyer Pazar durağına | 8 durak""",
+     "Egekent ile Şirinyer arasında aktarmasız giden 5 hat var. En az duraklı olanı 302 "
+     "numaralı hat: Egekent Sanayi durağından Şirinyer Pazar durağına 8 durak."),
     ("""Hat: 302
 Güzergâh
 Egekent 2 yönü | 31 durak | ilk durak Otogar | son durak Egekent 2 | arada Sanayi, Çiçek Sokak

@@ -171,30 +171,6 @@ def _distance_km(a: Place, b: Place) -> float:
     return hypot((a.lat - b.lat) * 111.3, (a.lon - b.lon) * 111.3 * cos(radians(a.lat)))
 
 
-def origin_and_destination(db: TimedDatabase, question: str) -> tuple[str, str] | None:
-    """"Balçova'dan Üçyol'a" kalıbı: -den ekli ad, ardından -e ekli ad; ikisi de veride olmalı."""
-    words = normalize(question).split()
-
-    def named(end: int, first: int, suffix: str) -> str | None:
-        """words[end] ile biten, eki atılınca bir durağın ya da semtin adı olan en uzun söz."""
-        for start in range(max(first, end - 4), end + 1):
-            text = " ".join(words[start : end + 1])
-            bare = re.sub(rf" ?{suffix}$", "", text)
-            if bare == text or len(bare) < 3:
-                continue
-            for name in (bare, bare[:-1] + "k" if bare.endswith("g") else bare):
-                if queries.area_by_name(db, name):
-                    return name
-        return None
-
-    for i in range(len(words)):
-        if origin := named(i, 0, "n?[dt][ae]n"):
-            for j in range(i + 1, len(words)):
-                if destination := named(j, i + 1, "[yn]?[ae]"):
-                    return origin, destination
-    return None
-
-
 def is_station(db: TimedDatabase, name: str) -> bool:
     """Bu ada gerçekten yakın bir durak var mı? Uzak benzerler öneri olabilir ama sayılmaz."""
     wanted = name_variants(name, _STATION_WORDS)
