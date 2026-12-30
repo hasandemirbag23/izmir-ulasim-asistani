@@ -8,9 +8,11 @@ import { RouteSign } from './RouteSign'
 const FIRST = 5
 
 export function ResultCard({ result }: { result: ChatResult }) {
+  // Yakındaki duraklar önerildiyse her satır kendi duraklarını yazar.
+  const replaced = result.kind === 'direct' && result.routes.some((route) => route.origin)
   return (
     <div className="card">
-      {result.station_id !== null && result.station && (
+      {result.station_id !== null && result.station && !replaced && (
         <p className="card__place">
           <Link to={`/durak/${result.station_id}`}>{result.station}</Link>
           {result.destination && ` durağından ${result.destination} durağına`}
@@ -76,20 +78,32 @@ function Body({ result }: { result: ChatResult }) {
           ))}
         </>
       )
-    case 'direct':
+    case 'direct': {
+      const shown = all ? result.routes : result.routes.slice(0, FIRST)
+      const hidden = result.routes.length - shown.length
       return (
-        <ul className="board">
-          {result.routes.map((route) => (
-            <li key={`${route.route_id}-${route.headsign}`}>
-              <RouteSign id={route.route_id} label={route.route} type={route.route_type} />
-              <span className="board__to">{route.headsign}</span>
-              <span className="board__when">
-                <strong>{route.stop_count} durak</strong>
-              </span>
-            </li>
-          ))}
-        </ul>
+        <>
+          <ul className="board">
+            {shown.map((route) => (
+              <li key={`${route.route_id}-${route.headsign}`}>
+                <RouteSign id={route.route_id} label={route.route} type={route.route_type} />
+                <span className="board__to">
+                  {route.origin ? `${route.origin} – ${route.destination}` : route.headsign}
+                </span>
+                <span className="board__when">
+                  <strong>{route.stop_count} durak</strong>
+                </span>
+              </li>
+            ))}
+          </ul>
+          {hidden > 0 && (
+            <button type="button" className="quiet" onClick={() => setAll(true)}>
+              {hidden} hat daha göster
+            </button>
+          )}
+        </>
       )
+    }
     case 'itinerary':
       return (
         <>

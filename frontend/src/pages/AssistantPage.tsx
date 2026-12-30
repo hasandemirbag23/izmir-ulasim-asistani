@@ -15,11 +15,12 @@ const EXAMPLES = [
 export function AssistantPage() {
   const { turns, busy, send, reset } = useChat()
   const [text, setText] = useState('')
-  const end = useRef<HTMLDivElement>(null)
+  const lastTurn = useRef<HTMLElement>(null)
   const last = turns.at(-1)?.answer
 
   useEffect(() => {
-    end.current?.scrollIntoView({ block: 'end' })
+    // Cevap ekrandan uzunsa sonu değil başı, yani soru ve cümle görünür.
+    lastTurn.current?.scrollIntoView({ block: 'start' })
   }, [last])
 
   const stationId = last?.result?.station_id
@@ -64,7 +65,11 @@ export function AssistantPage() {
           </>
         )}
         {turns.map((turn, index) => (
-          <article key={turn.id} className="turn">
+          <article
+            key={turn.id}
+            className="turn"
+            ref={index === turns.length - 1 ? lastTurn : undefined}
+          >
             <p className="turn__question">{turn.question}</p>
             <AnswerView
               answer={turn.answer}
@@ -77,7 +82,6 @@ export function AssistantPage() {
             />
           </article>
         ))}
-        <div ref={end} />
       </div>
       <form className="chat__form" onSubmit={submit}>
         <input

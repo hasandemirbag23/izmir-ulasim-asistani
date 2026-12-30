@@ -67,6 +67,8 @@ export interface DirectRoute {
   route_type: number
   headsign: string
   stop_count: number
+  origin: string | null
+  destination: string | null
 }
 
 export interface FeedInfo {
