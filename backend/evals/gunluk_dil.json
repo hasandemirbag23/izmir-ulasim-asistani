@@ -1,0 +1,1003 @@
+[
+[
+"Bu otobüs kaç dakikaya gelir?",
+[
+"sor"
+]
+],
+[
+"Otobüs ne zaman gelecek?",
+[
+"sor"
+]
+],
+[
+"Ne kadar bekleyeceğiz daha?",
+[
+"sor"
+]
+],
+[
+"Otobüs nerede kaldı?",
+[
+"sor",
+"yok"
+]
+],
+[
+"Otobüs yaklaştı mı?",
+[
+"sor",
+"yok"
+]
+],
+[
+"Kaç dakika var gelmesine?",
+[
+"sor"
+]
+],
+[
+"Bir sonraki otobüs saat kaçta?",
+[
+"sor"
+]
+],
+[
+"Bu hat şu an çalışıyor mu?",
+[
+"sor",
+"yok"
+]
+],
+[
+"Otobüs geçti mi acaba?",
+[
+"sor",
+"yok"
+]
+],
+[
+"Az önce otobüs geçti mi?",
+[
+"sor",
+"yok"
+]
+],
+[
+"Daha çok bekler miyim?",
+[
+"sor"
+]
+],
+[
+"Sonraki araba ne zaman?",
+[
+"sor"
+]
+],
+[
+"Şu otobüsün gelmesine ne kadar var?",
+[
+"sor"
+]
+],
+[
+"Otobüs niye gecikti?",
+[
+"yok"
+]
+],
+[
+"Bugün otobüsler geç mi geliyor?",
+[
+"yok"
+]
+],
+[
+"Bekliyoruz ama gelen giden yok, ne zaman gelir?",
+[
+"sor"
+]
+],
+[
+"Kanka bu otobüs kaç dk sonra burada?",
+[
+"sor"
+]
+],
+[
+"Abi otobüs nerede ya?",
+[
+"sor",
+"yok"
+]
+],
+[
+"Hâlâ gelmedi mi bizim araba?",
+[
+"sor",
+"yok"
+]
+],
+[
+"Kaç dakikaya düşer buraya?",
+[
+"sor"
+]
+],
+[
+"Üniversiteye hangi otobüs gidiyor?",
+[
+"cevap",
+"sor"
+]
+],
+[
+"Hastaneye gitmek için hangi hatta binmem lazım?",
+[
+"sor"
+]
+],
+[
+"Şehir merkezine nasıl giderim?",
+[
+"sor"
+]
+],
+[
+"Buradan otogara giden otobüs var mı?",
+[
+"sor"
+]
+],
+[
+"Hangi otobüs beni çarşıya götürür?",
+[
+"sor"
+]
+],
+[
+"Havalimanına hangi otobüs gidiyor?",
+[
+"cevap",
+"sor"
+]
+],
+[
+"Fırat Üniversitesine nasıl gidebilirim?",
+[
+"sor",
+"yok"
+]
+],
+[
+"Buradan merkeze direkt giden araba var mı?",
+[
+"sor"
+]
+],
+[
+"Aktarma yapmadan hastaneye gidebilir miyim?",
+[
+"sor"
+]
+],
+[
+"Nereden binmem gerekiyor?",
+[
+"sor"
+]
+],
+[
+"Şu an bulunduğum yerden üniversiteye giden hat hangisi?",
+[
+"sor"
+]
+],
+[
+"Çarşıya gitmek için hangi arabaya bineceğim?",
+[
+"sor"
+]
+],
+[
+"Şu otobüs beni merkeze bırakır mı?",
+[
+"sor"
+]
+],
+[
+"Garaja gitmek istiyorum, neye bineyim?",
+[
+"sor"
+]
+],
+[
+"Kanka buradan hastaneye hangi otobüs geçiyor?",
+[
+"sor"
+]
+],
+[
+"Abi merkeze giden araba hangisi?",
+[
+"sor"
+]
+],
+[
+"Şuradan üniversiteye nasıl gidecez?",
+[
+"sor"
+]
+],
+[
+"Ben buradan otogara nasıl ulaşırım?",
+[
+"sor"
+]
+],
+[
+"En yakın hangi duraktan binebilirim?",
+[
+"sor",
+"yok"
+]
+],
+[
+"Bu taraftan geçen otobüsle meydana gidebilir miyim?",
+[
+"sor"
+]
+],
+[
+"8 numara nerelerden geçiyor?",
+[
+"cevap"
+]
+],
+[
+"Bu otobüsün son durağı neresi?",
+[
+"sor"
+]
+],
+[
+"4 numara üniversitenin önünden geçiyor mu?",
+[
+"cevap",
+"sor"
+]
+],
+[
+"Bu hat hastaneye uğruyor mu?",
+[
+"sor"
+]
+],
+[
+"Otobüsün güzergâhını gösterir misin?",
+[
+"sor"
+]
+],
+[
+"Bu otobüs nerelerde duruyor?",
+[
+"sor"
+]
+],
+[
+"Kaç durak sonra inmem gerekiyor?",
+[
+"sor",
+"yok"
+]
+],
+[
+"Benim ineceğim durağa kaç durak var?",
+[
+"sor",
+"yok"
+]
+],
+[
+"Şu an hangi duraktayız?",
+[
+"yok"
+]
+],
+[
+"Bu otobüs eski hastaneden geçiyor mu?",
+[
+"sor"
+]
+],
+[
+"Üniversiteye gitmek için nerede inmeliyim?",
+[
+"sor"
+]
+],
+[
+"Yanlış otobüse mi bindim acaba?",
+[
+"yok"
+]
+],
+[
+"Bu hat gece de çalışıyor mu?",
+[
+"sor"
+]
+],
+[
+"Bu otobüs şehir dışına gidiyor mu?",
+[
+"sor"
+]
+],
+[
+"Bir sonraki durak neresi?",
+[
+"yok"
+]
+],
+[
+"Abi bu araba nereden dönüyor?",
+[
+"sor"
+]
+],
+[
+"Bu hat çarşının içinden geçiyor mu?",
+[
+"sor"
+]
+],
+[
+"Nerede aktarma yapmam lazım?",
+[
+"sor",
+"yok"
+]
+],
+[
+"Şu otobüsün bütün duraklarını sayabilir misin?",
+[
+"sor"
+]
+],
+[
+"Benim ineceğim yere yaklaştığımızda haber verir misin?",
+[
+"yok"
+]
+],
+[
+"Otobüs kaç para?",
+[
+"yok"
+]
+],
+[
+"Öğrenci kaç lira basıyor?",
+[
+"yok"
+]
+],
+[
+"Tam bilet ne kadar?",
+[
+"yok"
+]
+],
+[
+"Kartımda para yoksa ne yapacağım?",
+[
+"yok"
+]
+],
+[
+"Kredi kartıyla binebiliyor muyuz?",
+[
+"yok"
+]
+],
+[
+"Temassız kart geçiyor mu?",
+[
+"yok"
+]
+],
+[
+"Öğrenci kartı çıkartmak istiyorum, nereden çıkarılır?",
+[
+"yok"
+]
+],
+[
+"Kartımı otobüste unuttum ne yapmam lazım?",
+[
+"yok"
+]
+],
+[
+"Kartımda ne kadar bakiye kaldığını nasıl öğrenirim?",
+[
+"yok"
+]
+],
+[
+"İki kere aktarma yaparsam tekrar ücret mi kesilir?",
+[
+"yok"
+]
+],
+[
+"Öğrenci kartım mezun olunca kapanıyor mu?",
+[
+"yok"
+]
+],
+[
+"Abonman var mı?",
+[
+"yok"
+]
+],
+[
+"Kartıma internetten para yükleyebilir miyim?",
+[
+"yok"
+]
+],
+[
+"Kartım okumuyor, ne yapmam gerekiyor?",
+[
+"yok"
+]
+],
+[
+"Abi nakit geçiyor mu otobüste?",
+[
+"yok"
+]
+],
+[
+"Gece otobüs var mı?",
+[
+"sor",
+"yok"
+]
+],
+[
+"Son otobüs saat kaçta?",
+[
+"sor"
+]
+],
+[
+"Pazar günü otobüsler çalışıyor mu?",
+[
+"sor",
+"yok"
+]
+],
+[
+"Bayramda otobüs saatleri değişiyor mu?",
+[
+"yok"
+]
+],
+[
+"Saat 12'den sonra otobüs bulabilir miyim?",
+[
+"sor",
+"yok"
+]
+],
+[
+"Sabah ilk otobüs kaçta kalkıyor?",
+[
+"sor"
+]
+],
+[
+"Cumartesi üniversiteye araba var mı?",
+[
+"sor"
+]
+],
+[
+"Gece hastaneye nasıl gidebilirim?",
+[
+"sor"
+]
+],
+[
+"Bu saatte merkeze giden otobüs var mı?",
+[
+"sor"
+]
+],
+[
+"Resmî tatilde seferler devam ediyor mu?",
+[
+"yok"
+]
+],
+[
+"Aga bu araba ne zaman gelecek?",
+[
+"sor"
+]
+],
+[
+"Abi bizim otobüs nerede kaldı?",
+[
+"sor",
+"yok"
+]
+],
+[
+"Kardeşim merkeze giden hangisiydi?",
+[
+"sor"
+]
+],
+[
+"Şu araba üniversiteye uğruyor mu?",
+[
+"sor"
+]
+],
+[
+"Bi bak hele otobüs kaç dakikaya geliyo?",
+[
+"sor"
+]
+],
+[
+"Bu otobüs daha gelmez mi ya?",
+[
+"sor",
+"yok"
+]
+],
+[
+"Usta hastaneye gidecem hangi arabaya bineyim?",
+[
+"sor"
+]
+],
+[
+"Şimdi ben burdan nereye binecem?",
+[
+"sor"
+]
+],
+[
+"Şu 5 numara nereye gidiyodu?",
+[
+"cevap"
+]
+],
+[
+"Merkeze giden araba geçti mi la?",
+[
+"sor",
+"yok"
+]
+],
+[
+"Bu otobüsün gelmesine çok var mı?",
+[
+"sor"
+]
+],
+[
+"Bizim araba kaçta kalkıyo?",
+[
+"sor"
+]
+],
+[
+"Kanka son araba kaçta?",
+[
+"sor"
+]
+],
+[
+"Şurdan bi üniversiteye gideyim diyorum, neye binecem?",
+[
+"sor"
+]
+],
+[
+"Abi yanlış yere mi geldik biz?",
+[
+"yok"
+]
+],
+[
+"Şu durağın önünden geçen arabalar hangileri?",
+[
+"sor"
+]
+],
+[
+"Hacı bu otobüs çarşıya gider mi?",
+[
+"sor"
+]
+],
+[
+"Bi sonraki araba kaçta gelir?",
+[
+"sor"
+]
+],
+[
+"Daha bekleyek mi yoksa başka araba mı bulak?",
+[
+"yok"
+]
+],
+[
+"Bu araba merkeze kadar gidiyo mu?",
+[
+"sor"
+]
+],
+[
+"Gardaş bu araba ne zaman gelecek?",
+[
+"sor"
+]
+],
+[
+"He mi, bu otobüs merkeze gidiyor mu?",
+[
+"sor"
+]
+],
+[
+"Hele bi bak, üniversiteye giden araba hangisi?",
+[
+"sor"
+]
+],
+[
+"Bu araba hastaneye uğrar mı gardaş?",
+[
+"sor"
+]
+],
+[
+"Ne kadar bekleyeceğiz daha, gelmedi gitti?",
+[
+"sor"
+]
+],
+[
+"Bizim araba geç kaldı galiba.",
+[
+"sor",
+"yok"
+]
+],
+[
+"Şu araba garaja gider mi?",
+[
+"sor"
+]
+],
+[
+"Merkeze varmaya kaç dakika var?",
+[
+"yok"
+]
+],
+[
+"Burdan hangi arabaya bineceğiz?",
+[
+"sor"
+]
+],
+[
+"Şimdi biz nerede ineceğiz?",
+[
+"sor",
+"yok"
+]
+],
+[
+"Otobüs buraya uğramadan geçiyor mu?",
+[
+"sor"
+]
+],
+[
+"Gardaş son araba kaçta kalkıyor?",
+[
+"sor"
+]
+],
+[
+"Şu taraftan üniversiteye giden var mı?",
+[
+"sor"
+]
+],
+[
+"Bi araba bulsak da merkeze gitsek.",
+[
+"sor"
+]
+],
+[
+"Bu otobüs bizi nereye götürür?",
+[
+"sor"
+]
+],
+[
+"Üniversiteye gitmek istiyorum, hangi otobüse bineyim ve kaç dakika sonra gelir?",
+[
+"cevap",
+"sor"
+]
+],
+[
+"Hastaneye en hızlı nasıl giderim, aktarma gerekiyor mu?",
+[
+"sor"
+]
+],
+[
+"Merkeze giden otobüsün hem saatini hem güzergâhını söyler misin?",
+[
+"sor"
+]
+],
+[
+"Şu anki durağımdan otogara kaç dakikada ulaşırım?",
+[
+"yok"
+]
+],
+[
+"Son otobüsü kaçırdım mı, başka bir alternatif var mı?",
+[
+"sor"
+]
+],
+[
+"Üniversiteye giden otobüs şu an nerede ve kaç durak sonra burada?",
+[
+"sor",
+"yok"
+]
+],
+[
+"Gece hastaneye gitmem gerekiyor, hangi hat çalışıyor?",
+[
+"sor"
+]
+],
+[
+"Öğrenci kartımla bineceğim, üniversiteye en kısa yoldan nasıl giderim?",
+[
+"sor"
+]
+],
+[
+"Önce merkeze, oradan da otogara gitmem gerekiyor. Nasıl yapabilirim?",
+[
+"sor"
+]
+],
+[
+"Bu otobüse binsem hastanenin önünde iner miyim, yoksa aktarma mı yapacağım?",
+[
+"sor"
+]
+],
+[
+"Peki ya diğeri ne zaman?",
+[
+"sor",
+"yok"
+]
+],
+[
+"Bundan sonraki kaçta?",
+[
+"sor",
+"yok"
+]
+],
+[
+"O nereye gidiyordu?",
+[
+"sor",
+"yok"
+]
+],
+[
+"Peki oradan nasıl döneceğim?",
+[
+"sor",
+"yok"
+]
+],
+[
+"Ya bu gelmezse?",
+[
+"sor",
+"yok"
+]
+],
+[
+"Daha yakını yok mu?",
+[
+"yok"
+]
+],
+[
+"En hızlısı hangisi?",
+[
+"sor",
+"yok"
+]
+],
+[
+"Kaç durak kaldı?",
+[
+"sor",
+"yok"
+]
+],
+[
+"Peki orada inersem yakın mı?",
+[
+"sor",
+"yok"
+]
+],
+[
+"Aynı kartla aktarma yapabiliyor muyum?",
+[
+"yok"
+]
+],
+[
+"Bir önceki kaçta gelmişti?",
+[
+"sor",
+"yok"
+]
+],
+[
+"Bu mu benim bineceğim?",
+[
+"sor",
+"yok"
+]
+],
+[
+"Oraya giden başka bir araba yok mu?",
+[
+"sor",
+"yok"
+]
+],
+[
+"Peki akşam dönüşte de aynı hat mı?",
+[
+"sor",
+"yok"
+]
+],
+[
+"Şimdi hangisine binmem lazım?",
+[
+"sor"
+]
+],
+[
+"otobüs kç dk ya gelr",
+[
+"sor"
+]
+],
+[
+"ünüversiteye hangi araba gidiyo",
+[
+"sor"
+]
+],
+[
+"merkeze giden otobüs nerde",
+[
+"sor",
+"yok"
+]
+],
+[
+"hastane kaç durak sonra",
+[
+"sor",
+"yok"
+]
+],
+[
+"8 numra saat kaçta gelcek",
+[
+"sor"
+]
+],
+[
+"otobs geçti mi",
+[
+"sor",
+"yok"
+]
+],
+[
+"kartta para yok napcam",
+[
+"yok"
+]
+],
+[
+"son araba saat kaçta",
+[
+"sor"
+]
+],
+[
+"otobüs burdan geçiyomu",
+[
+"sor"
+]
+],
+[
+"garaja giden varmı",
+[
+"sor"
+]
+],
+[
+"üniversiteye gitcem hangi otobüse binicem",
+[
+"sor"
+]
+],
+[
+"bu otobus nereye gidio ya",
+[
+"sor"
+]
+],
+[
+"kaç dakkaya burda olur",
+[
+"sor"
+]
+],
+[
+"şoför yanlış durakta indirdi napabilirim",
+[
+"yok"
+]
+],
+[
+"merkeze giden araba gelmişmi",
+[
+"sor",
+"yok"
+]
+]
+]

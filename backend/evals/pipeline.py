@@ -11,8 +11,9 @@ import time
 from collections import Counter
 from pathlib import Path
 
+from app.assistant.limits import REFUSALS
 from app.assistant.llm import LanguageModel
-from app.assistant.service import OUT_OF_SCOPE, Assistant, ChatRequest
+from app.assistant.service import Assistant, ChatRequest
 from app.db import Database
 from app.main import get_now
 from app.text import normalize
@@ -55,7 +56,7 @@ def run(assistant: Assistant, question: str) -> dict:
 
 def is_right(out: dict, tool: str, expected: dict) -> bool:
     if tool == "kapsam_disi":
-        return out["text"] == OUT_OF_SCOPE
+        return out["text"] in REFUSALS
     call = (out["done"]["context"] or {}).get("call") or {}
     if call.get("tool") != tool:
         return False
