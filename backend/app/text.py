@@ -21,6 +21,31 @@ def normalize(value: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", plain).strip()
 
 
+_SUFFIXED = re.compile(r"([^\W\d_]+)(['’])(n?[dt][ae]n?|[yn]?[ae])\b")
+
+
+def fix_suffixes(text: str) -> str:
+    """Kesme işaretinden sonraki eki ada uydurur: "Bornova'a" -> "Bornova'ya"."""
+
+    def fixed(match: re.Match[str]) -> str:
+        word, mark, suffix = match.groups()
+        vowels = re.findall(r"[aıoueiöü]", word.replace("I", "ı").replace("İ", "i").lower())
+        # "AVM" okunuşuna, "Kemal" gibi alıntı sözcükler söylenişine göre ek alır.
+        if not vowels or word.isupper() or word.endswith("al"):
+            return match.group()
+        vowel = "a" if vowels[-1] in "aıou" else "e"
+        ends_with_vowel = word[-1].lower() in "aıoueiöü"
+        if len(suffix) >= 2 and suffix[0] in "dt" or suffix[:2] in ("nd", "nt"):
+            hard = word[-1] in "fstkçşhp"
+            buffer = "n" if suffix[0] == "n" and ends_with_vowel else ""
+            tail = "n" if suffix.endswith("n") else ""
+            return f"{word}{mark}{buffer}{'t' if hard else 'd'}{vowel}{tail}"
+        buffer = ("n" if suffix[0] == "n" else "y") if ends_with_vowel else ""
+        return f"{word}{mark}{buffer}{vowel}"
+
+    return _SUFFIXED.sub(fixed, text)
+
+
 def name_variants(name: str, ignored_words: re.Pattern[str]) -> list[str]:
     """Aranacak biçimler: yazıldığı gibi, "durağı/hattı" sözcüğü atılmış, son eki atılmış."""
     text = normalize(name)
