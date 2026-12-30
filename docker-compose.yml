@@ -77,13 +77,19 @@ services:
         condition: service_completed_successfully
       model-indir:
         condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/api/feeds')"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
 
   web:
     build: ./frontend
     ports:
       - "127.0.0.1:${WEB_PORT:-3000}:80"
     depends_on:
-      - api
+      api:
+        condition: service_healthy  # "up" komutu bittiğinde sayfa gerçekten açılır
 
 volumes:
   db-verisi:
