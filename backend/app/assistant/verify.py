@@ -35,7 +35,8 @@ _VALUE = re.compile(r"\d{1,2}[:.]\d{2}|\d+(?= dakika)|\d+(?= durak)|\d+")
 
 # Cümle başında büyük harfle yazılabilecek, bilgi taşımayan sözcükler.
 _COMMON_WORDS = set(
-    """evet ilk ardindan sonra sonraki son bugun yarin bu buradan duraktan toplam otobus metro
+    """evet ilk ilki ikinci icinde ardindan sonra
+    sonraki son bugun yarin bu buradan duraktan toplam otobus metro
     tramvay tren vapur onumuzdeki ayrica ise gece hat hatlar hatti diger digeri diger en kisa
     kisasi kalan geri ayni sirada siradaki her iki tum ve ile saat yani hemen daha baska
     aktarmasiz binis inis durak durag""".split()

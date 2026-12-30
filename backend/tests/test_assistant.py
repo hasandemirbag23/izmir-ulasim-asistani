@@ -2,8 +2,10 @@
 
 import pytest
 
+from app.assistant.limits import LIVE, NEAREST, OUT_OF_SCOPE, TRAVEL_TIME
 from app.assistant.llm import ModelUnavailable, ToolCall
-from app.assistant.service import OUT_OF_SCOPE, Assistant, ChatRequest
+from app.assistant.resolve import _is_close
+from app.assistant.service import Assistant, ChatRequest
 from tests.test_queries import at
 
 NOW = at(2026, 12, 30, 7, 55)
@@ -15,10 +17,11 @@ class FakeModel:
         self.answer = answer
         self.previous = None
         self.facts = None
+        self.retry = None  # "sonraki" fonksiyonu olmadan yeniden sorulduğunda verilecek cevap
 
-    def select_tool(self, question, previous=None):
+    def select_tool(self, question, previous=None, excluded=()):
         self.previous = previous
-        return self.call
+        return self.retry if excluded else self.call
 
     def write_answer(self, facts):
         self.facts = facts
@@ -126,7 +129,7 @@ def test_yarin_sorulursa_yarinin_takvimi(db):
 
 def test_model_kapaliysa_hata_soylenir(db):
     class Down(FakeModel):
-        def select_tool(self, question, previous=None):
+        def select_tool(self, question, previous=None, excluded=()):
             raise ModelUnavailable("bağlantı yok")
 
     assert "ulaşılamıyor" in ask(db, Down(), "Konak'tan ne geçer?")["text"]
@@ -173,3 +176,149 @@ def test_modelin_kirptigi_hat_numarasi_sorudan_alinir(db):
     answer = ask(db, model, "Çarşı'dan 30 ne zaman geçer?")
     assert answer["done"]["context"]["call"]["route"] == "30"
     assert answer["done"]["context"]["call"]["minutes"] == 30
+
+
+def test_ters_anlasilan_yon_duzeltilir(db):
+    model = FakeModel("aktarmasiz_hatlar", baslangic="Şehir Garı", varis="Konak")
+    answer = ask(db, model, "Şehir Garı'na Çarşı'dan tek otobüsle gidebilir miyim?")
+    assert answer["result"] is None  # "Konak" soruda yok, kabul edilmez
+    model = FakeModel("aktarmasiz_hatlar", baslangic="Şehir Garı", varis="Çarşı")
+    answer = ask(db, model, "Şehir Garı'na Çarşı'dan tek otobüsle gidebilir miyim?")
+    assert (answer["result"]["station"], answer["result"]["destination"]) == ("Çarşı", "Şehir Garı")
+
+
+def test_durak_adi_gecen_soru_onceki_listenin_devami_sayilmaz(db):
+    model = FakeModel("sonraki_seferler")
+    model.retry = ToolCall("yaklasan_seferler", {"durak": "Çarşı"})
+    answer = ask(db, model, "Çarşı durağından bir sonraki araç ne zaman?")
+    assert answer["result"]["station"] == "Çarşı"
+
+
+def test_durak_olmayan_soz_varis_sanilirsa_iki_durak_ayrilir(db):
+    model = FakeModel("aktarmasiz_hatlar", baslangic="Çarşı Şehir Garı", varis="tek vasıta")
+    answer = ask(db, model, "Çarşı Şehir Garı arası tek vasıta var mı?")
+    assert (answer["result"]["station"], answer["result"]["destination"]) == ("Çarşı", "Şehir Garı")
+
+
+@pytest.mark.parametrize(
+    ("wanted", "name", "close"),
+    [
+        ("tek vasıta", "Tekkebaşı", False),
+        ("fahrettn altay", "Fahrettin Altay", True),
+        ("evka", "Evka 3", True),
+    ],
+)
+def test_tek_aday_ancak_yakin_ise_kabul_edilir(wanted, name, close):
+    assert _is_close(wanted, name) is close
+
+
+def test_eksik_durak_sorulur_ve_cevabi_hatirlanir(db):
+    model = FakeModel("aktarmasiz_hatlar", varis="Şehir Garı")
+    asked = ask(db, model, "Buradan Şehir Garı'na ne gider?")
+    assert "Hangi duraktan bineceksiniz" in asked["text"]
+    answered = ask(db, FakeModel(), "Çarşı", context=asked["done"]["context"])
+    assert {r["route"] for r in answered["result"]["routes"]} == {"10", "M1"}
+
+
+def test_eksik_bilgi_sorusu_iki_adimda_tamamlanir(db):
+    first = ask(db, FakeModel("eksik_bilgi"), "Hangi arabaya bineyim?")
+    assert "Nereye gideceksiniz" in first["text"]
+    second = ask(db, FakeModel(), "şehir garı", context=first["done"]["context"])
+    assert "Hangi duraktan" in second["text"]
+    third = ask(db, FakeModel(), "çarşıdan", context=second["done"]["context"])
+    assert third["result"]["kind"] == "direct"
+
+
+def test_soruya_cevap_yerine_yeni_soru_sorulabilir(db):
+    first = ask(db, FakeModel("eksik_bilgi"), "Otobüs ne zaman gelir?")
+    other = ask(db, FakeModel(), "bilet ne kadar tutuyor", context=first["done"]["context"])
+    assert other["text"] == OUT_OF_SCOPE
+
+
+@pytest.mark.parametrize("name", ["Kanka", "bu", "Buradan", "Hacı bu"])
+def test_hitap_ve_isaret_sozleri_durak_sayilmaz(db, name):
+    asked = ask(db, FakeModel("yaklasan_seferler", durak=name), f"{name} otobüs ne zaman?")
+    assert "Hangi duraktan" in asked["text"] and asked["options"] == []
+
+
+def test_yonelme_ekli_ad_varis_sayilir(db):
+    model = FakeModel("aktarmasiz_hatlar", baslangic="Çarşıya", varis="yolcu")
+    asked = ask(db, model, "Çarşıya gitmek için hangi arabaya bineceğim?")
+    assert asked["done"]["context"]["asked_slot"] == "station"
+    assert asked["done"]["context"]["call"]["destination"] == "Çarşıya"
+
+
+def test_hattin_guzergahi(db):
+    answer = ask(db, FakeModel("hat_guzergahi", hat="10"), "10 numara nerelerden geçiyor?")
+    assert answer["result"]["directions"][0]["stops"] == ["Konak", "Çarşı", "Şehir Garı"]
+    assert "3 durak var, Konak durağından başlayıp Şehir Garı durağında" in answer["text"]
+
+
+@pytest.mark.parametrize(("place", "reply"), [("Çarşı", "Evet"), ("Hastane", "Hayır")])
+def test_hat_bir_yerden_geciyor_mu(db, place, reply):
+    model = FakeModel("hat_guzergahi", hat="10", durak=place)
+    assert ask(db, model, f"10 numara {place} durağından geçiyor mu?")["text"].startswith(reply)
+
+
+@pytest.mark.parametrize(
+    ("question", "reply"),
+    [
+        ("Konak'tan Çarşı'ya kaç dakikada ulaşırım?", TRAVEL_TIME),
+        ("En yakın durak hangisi?", NEAREST),
+        ("10 numara nerede kaldı?", LIVE),
+        ("Kumru nerede yenir?", OUT_OF_SCOPE),
+    ],
+)
+def test_cevaplanamayan_konu_acikca_soylenir(db, question, reply):
+    assert ask(db, FakeModel(), question)["text"] == reply
+
+
+def test_kac_dakika_sonra_sorusu_yolculuk_suresi_sanilmaz(db):
+    model = FakeModel("yaklasan_seferler", durak="Çarşı")
+    answer = ask(db, model, "Çarşı'ya otobüsün gelmesine kaç dakika var?")
+    assert answer["text"] not in (TRAVEL_TIME, OUT_OF_SCOPE)
+
+
+@pytest.mark.parametrize(
+    ("question", "asks"),
+    [
+        ("Şu araba garaja gider mi?", True),
+        ("Bu otobüste nakit geçiyor mu?", False),
+        ("Bu otobüs niye geç geldi?", False),
+    ],
+)
+def test_modelin_kapsam_disi_sandigi_eksik_soru(db, question, asks):
+    answer = ask(db, FakeModel("kapsam_disi", konu="?"), question)
+    assert ("yazar mısınız" in answer["text"]) is asks
+
+
+def test_sorunun_tamami_durak_adi_sayilmaz(db):
+    question = "Kaç dakika var gelmesine?"
+    answer = ask(db, FakeModel("yaklasan_seferler", durak=question), question)
+    assert "Hangi duraktan" in answer["text"]
+
+
+def test_durak_adi_gecen_soruda_ad_yeniden_sorulmaz(db):
+    model = FakeModel("eksik_bilgi")
+    assert ask(db, model, "hangi hatlar carsidan geciyor?")["result"]["station"] == "Çarşı"
+    asked = ask(db, model, "Çarşıya giden araba hangisi?")["done"]["context"]
+    assert (asked["asked_slot"], asked["call"]["destination"]) == ("station", "carsi")
+
+
+def test_ulasim_disi_soruda_eksik_bilgi_kabul_edilmez(db):
+    assert ask(db, FakeModel("eksik_bilgi"), "Gazilere indirim var mı?")["text"] == OUT_OF_SCOPE
+
+
+def test_durak_sanilan_hattin_ilk_seferi(db):
+    model = FakeModel("yaklasan_seferler", durak="10")
+    assert ask(db, model, "10 numaralı otobüs en erken kaçta?")["result"]["kind"] == "spans"
+
+
+def test_yalniz_binis_duragi_verilen_gecen_hatlar_sorusu(db):
+    model = FakeModel("aktarmasiz_hatlar", baslangic="çarşı")
+    assert ask(db, model, "çarşıdan hangi otobüsler geçer?")["result"]["kind"] == "routes"
+
+
+def test_model_vazgecse_de_acik_soru_cevaplanir(db):
+    answer = ask(db, FakeModel("kapsam_disi", konu="?"), "hangi hatlar carsidan geciyor?")
+    assert answer["result"]["station"] == "Çarşı"

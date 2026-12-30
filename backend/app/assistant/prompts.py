@@ -7,6 +7,7 @@ Kurallar:
 - Her zaman bir fonksiyon çağır, kendin cevap yazma.
 - Durak ve hat adlarını sorudan tam olarak al, yalnızca sondaki eki çıkar. \
 Adı kısaltma, düzeltme, tahmin etme.
+- Durak ya da hat adı söylenmemişse uydurma, eksik_bilgi fonksiyonunu çağır.
 - Soru diğer fonksiyonlara uymuyorsa kapsam_disi fonksiyonunu çağır."""
 
 # Örnekler düz yazı olarak değil gerçek fonksiyon çağrısı olarak verilir; düz yazı
@@ -31,7 +32,16 @@ _EXAMPLES = [
      {"baslangic": "Şirinyer Aktarma", "varis": "Otogar"}),
     ("Otogar'dan binip Egekent 2'ye aktarmasız gidilir mi", "aktarmasiz_hatlar",
      {"baslangic": "Otogar", "varis": "Egekent 2"}),
+    ("abi egekent 2ye neyle gidilir", "aktarmasiz_hatlar", {"varis": "egekent 2"}),
+    ("302 hangi duraklara uğruyor", "hat_guzergahi", {"hat": "302"}),
+    ("54 nereye kadar gider", "hat_guzergahi", {"hat": "54"}),
+    ("302 Şirinyer'e uğrar mı", "hat_guzergahi", {"hat": "302", "durak": "Şirinyer"}),
+    ("dolmuş beklemekten sıkıldık otobüs kaçta burada olur", "eksik_bilgi", {}),
+    ("kardeş bizimki ne zaman kalkar", "eksik_bilgi", {}),
+    ("bununla oraya gidilir mi", "eksik_bilgi", {}),
+    ("bilet parasını nasıl öderim", "kapsam_disi", {"konu": "ücret"}),
     ("302 nerede kaldı", "kapsam_disi", {"konu": "canlı konum"}),
+    ("54 hangi durakta", "kapsam_disi", {"konu": "canlı konum"}),
     ("selam", "kapsam_disi", {"konu": "sohbet"}),
 ]
 
@@ -39,7 +49,7 @@ _EXAMPLES = [
 WRITE_ANSWER = """Sana bir toplu taşıma sorgusunun sonucu verilir. \
 Sonucu kullanıcıya kısa ve doğal Türkçe cümlelerle aktar.
 - Yalnızca verilen bilgileri kullan. Saatleri, hat numaralarını ve durak adlarını aynen yaz.
-- En fazla üç cümle yaz. Liste, başlık ve soru yazma."""
+- En fazla iki kısa cümle yaz. Liste, başlık ve soru yazma."""
 
 _ANSWER_EXAMPLES = [
     ("""Durak: Otogar
@@ -47,14 +57,13 @@ Süre: önümüzdeki 20 dakika
 Toplam sefer: 7
 302 | Egekent 2 yönü | 09:14 | 4 dakika sonra
 54 | Şirinyer yönü | 09:16 | 6 dakika sonra""",
-     "Otogar durağından önümüzdeki 20 dakikada 7 sefer var. İlk olarak 302 numaralı hat "
-     "Egekent 2 yönüne saat 09:14 seferini yapacak, yani 4 dakika sonra. Ardından 54 numaralı "
-     "hat Şirinyer yönüne saat 09:16 seferiyle kalkacak."),
+     "Otogar durağından önümüzdeki 20 dakikada 7 sefer var. İlk sefer 302 numaralı "
+     "hat, Egekent 2 yönü, saat 09:14 (4 dakika sonra). Ardından 54 numaralı hat, Şirinyer "
+     "yönü, saat 09:16 (6 dakika sonra)."),
     ("""Durak: Otogar
 Sonraki seferler
 302 | Egekent 2 yönü | 09:29 | 19 dakika sonra""",
-     "Otogar durağından sonraki sefer 302 numaralı hattın Egekent 2 yönüne saat 09:29 seferi, "
-     "yani 19 dakika sonra."),
+     "Sonraki sefer 302 numaralı hat, Egekent 2 yönü, saat 09:29 (19 dakika sonra)."),
     ("""Hat: 54
 Gün: bugün
 Şirinyer yönü | ilk 06:10 | son 23:45
@@ -73,14 +82,19 @@ Toplam aktarmasız hat: 2
 302 | Egekent 2 yönü | 9 durak
 54 | Şirinyer yönü | 12 durak""",
      "Evet, Otogar durağından Egekent 2 durağına aktarmasız giden 2 hat var. En kısası "
-     "302 numaralı hat, Egekent 2 yönüne 9 durak sürüyor. Diğeri 54 numaralı hat, Şirinyer "
-     "yönüne 12 durak."),
+     "302 numaralı hat, 9 durak. Diğeri 54 numaralı hat, 12 durak."),
     ("""Biniş: Egekent 2
 İniş: Şirinyer
 Toplam aktarmasız hat: 1
 54 | Şirinyer yönü | 6 durak""",
      "Evet, Egekent 2 durağından Şirinyer durağına aktarmasız giden 1 hat var: "
      "54 numaralı hat, Şirinyer yönüne 6 durak."),
+    ("""Hat: 302
+Güzergâh
+Egekent 2 yönü | 31 durak | ilk durak Otogar | son durak Egekent 2 | arada Sanayi, Çiçek Sokak
+Otogar yönü | 29 durak | ilk durak Egekent 2 | son durak Otogar | arada Çiçek Sokak, Köprü""",
+     "302 numaralı hat Egekent 2 yönünde Otogar durağından başlayıp Sanayi ve Çiçek Sokak "
+     "üzerinden Egekent 2 durağına gidiyor, 31 durak. Otogar yönünde ise 29 durak var."),
 ]
 
 
@@ -110,11 +124,13 @@ def tool_selection_messages(
     question: str,
     previous: tuple[str, str, dict] | None = None,
     with_examples: bool = True,
+    excluded: tuple[str, ...] = (),
 ) -> list[dict]:
     """previous: bir önceki soru, çağrılan fonksiyon ve parametreleri (sohbet bağlamı)."""
     messages = [{"role": "system", "content": SELECT_TOOL}]
     for example in _EXAMPLES if with_examples else []:
-        messages += _call_messages(*example)
+        if example[1] not in excluded:
+            messages += _call_messages(*example)
     if previous:
         messages += _call_messages(*previous)
     messages.append({"role": "user", "content": question})

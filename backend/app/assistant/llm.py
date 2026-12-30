@@ -36,12 +36,17 @@ class LanguageModel:
         self._client.close()
 
     def select_tool(
-        self, question: str, previous: tuple[str, str, dict] | None = None
+        self,
+        question: str,
+        previous: tuple[str, str, dict] | None = None,
+        excluded: tuple[str, ...] = (),
     ) -> ToolCall | None:
         """Soruya uyan fonksiyonu seçtirir. Model fonksiyon çağırmazsa None döner."""
-        body = self._body(tool_selection_messages(question, previous), max_tokens=128)
+        messages = tool_selection_messages(question, previous, excluded=excluded)
+        tools = [t for t in TOOLS if t["function"]["name"] not in excluded]
+        body = self._body(messages, max_tokens=128)
         try:
-            response = self._client.post("/api/chat", json=body | {"tools": TOOLS, "stream": False})
+            response = self._client.post("/api/chat", json=body | {"tools": tools, "stream": False})
             response.raise_for_status()
         except httpx.HTTPError as error:
             raise ModelUnavailable(str(error)) from error
