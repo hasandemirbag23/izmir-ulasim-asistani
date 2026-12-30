@@ -119,7 +119,8 @@ sequenceDiagram
 1. **Anlama.** Model yalnızca hangi fonksiyonun hangi parametreyle çağrılacağını seçer. GTFS verisi
    modele gönderilmez.
 2. **Eşleştirme.** Modelin yazdığı durak adı kullanıcının sözüyle ve veritabanıyla karşılaştırılır.
-   Birden fazla durak uyuyorsa asistan seçim yapmaz, hangisi olduğunu sorar.
+   Birden fazla durak uyuyorsa asistan seçim yapmaz, hangisi olduğunu sorar. Süre ("bir buçuk saat")
+   ve gün ("pazar günü") da modelin çıkardığı değerle yetinilmeyip sorudan okunur.
 3. **Hesaplama.** Cevap index'li SQL sorgularından gelir ve modelin cümlesi beklenmeden ekrana konur.
 4. **Anlatma.** Model yalnızca bu sonucu cümleye çevirir.
 5. **Denetim.** Cümledeki saatler, sayılar, hatlar ve adlar sonuçta yoksa ya da yanlış hatta
@@ -262,6 +263,10 @@ Testler kendi geçici veritabanını kurup siler, uygulamanın verisine dokunmaz
 - **Saatler tarifeye göredir.** Canlı araç konumu ve gecikme bilgisi yoktur.
 - **Resmî tatiller.** Yayınlanan üç kaynakta da `calendar_dates` boştur. Kod bu dosyayı destekler ve
   testleri vardır, ama 1 Ocak gibi günler veride sıradan bir gün olarak görünür.
+- **Gece yarısı seferleri.** ESHOT gece yarısından hemen sonraki seferleri o günün başına yazıyor.
+  Bu yüzden bazı hatlarda "ilk sefer" sabah değil 00:00 görünür (örneğin 72, İşçievleri yönü).
+- **Başka bir gün ya da saat.** "Yarın 08:00'de duraktan ne kalkar?" sorusu cevaplanmaz, asistan
+  bunu söyler. Hattın ilk ve son seferi ise başka bir gün için sorulabilir.
 - **Verinin süresi.** ESHOT tarifesi 13 Şubat 2027'ye kadar geçerlidir. Sonrasında veri yeniden
   indirilmelidir; süresi dolunca ana sayfada uyarı çıkar.
 - **Günlük dil.** Dolaylı sorularda ("Bavulla bineceğim, körüklü otobüs mü?") asistan bilmediğini
