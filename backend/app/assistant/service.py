@@ -6,10 +6,12 @@ import logging
 import re
 import time
 from collections.abc import Iterator
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Literal
 
-from pydantic import BaseModel, Field
+import psycopg
+from psycopg_pool import PoolTimeout
+from pydantic import AwareDatetime, BaseModel, Field
 
 from .. import queries
 from ..db import Database, TimedDatabase
@@ -26,6 +28,7 @@ from ..text import (
 from . import answers, limits
 from .llm import LanguageModel, ModelUnavailable, ToolCall
 from .resolve import (
+    MAX_OPTIONS,
     complete_station_name,
     find_routes,
     find_stations,
@@ -36,15 +39,14 @@ from .resolve import (
     station_in_question,
 )
 from .verify import Facts, UnsupportedText, verified_stream
+from .when import asked_day, asked_minutes, asks_other_time, day_name
 
 logger = logging.getLogger("app.assistant")
 
 DEFAULT_MINUTES = 30
 MAX_MINUTES = 24 * 60
-ALL_IN_WINDOW = 500
-
-# Soruda bir süre söylenmiş mi: "10 dk", "yarım saat". "Kaç dakika sonra" süre değildir.
-_DURATION = re.compile(r"\b\d+ ?(dk|dakika|saat)|\b(bir|iki|uc|yarim|ceyrek) saat|\bceyrek")
+ALL_IN_WINDOW = 5000  # en yoğun durakta günde yaklaşık 2.400 sefer var; toplam doğru sayılmalı
+SHOWN_DEPARTURES = 100  # tarayıcıya en çok bu kadarı gönderilir
 
 _NO_WORDS = re.compile(r"(?!)")
 
@@ -66,7 +68,7 @@ class Call(BaseModel):
     route: str | None = Field(None, max_length=100)
     route_id: int | None = None
     minutes: int = Field(DEFAULT_MINUTES, ge=1, le=MAX_MINUTES)
-    tomorrow: bool = False
+    day: date | None = None  # ilk ve son sefer sorusunda sorulan gün; boşsa bugün
 
 
 class Context(BaseModel):
@@ -75,8 +77,8 @@ class Context(BaseModel):
     question: str = Field(max_length=300)
     call: Call
     asked_slot: Slot | None = None  # "hangisi?" diye sorulduysa cevap beklenen alan
-    options: list[int] = Field(default_factory=list, max_length=20)
-    listed_until: datetime | None = None  # "ondan sonraki" sorusu buradan devam eder
+    options: list[int] = Field(default_factory=list, max_length=MAX_OPTIONS)
+    listed_until: AwareDatetime | None = None  # "ondan sonraki" sorusu buradan devam eder
 
 
 class ChatRequest(BaseModel):
@@ -162,6 +164,10 @@ class _Conversation:
             logger.error("model hatası: %s", error)
             yield Event(type="error", data={"text": "Dil modeline şu anda ulaşılamıyor. "
                                             "Durak ve hat sayfalarını kullanabilirsiniz."})
+        except (psycopg.Error, PoolTimeout) as error:
+            logger.error("veritabanı hatası: %s", error)
+            yield Event(type="error", data={"text": "Veritabanına şu anda ulaşılamıyor. "
+                                            "Biraz sonra yeniden deneyin."})
         self._timings["total_ms"] = _since(started)
         self._timings["db_ms"] = round(sum(q["ms"] for q in self._db.queries), 1)
         logger.info("soru=%r sureler=%s", self._message, self._timings)
@@ -277,6 +283,9 @@ class _Conversation:
         """Modelin verdiği parametreleri doğrular: soruda geçmeyen hiçbir ad kabul edilmez."""
         arguments = selected.arguments
         before = self._context.call if self._context else None
+        today = self._now.date()
+        if selected.name == "yaklasan_seferler" and asks_other_time(self._message, today):
+            raise _Reply(limits.OTHER_TIME)
 
         def name(key: str) -> str | None:
             value = str(arguments.get(key) or "").strip()[:100]
@@ -292,8 +301,8 @@ class _Conversation:
             station=name("durak") or name("baslangic"),
             destination=name("varis"),
             route=name("hat"),
-            minutes=self._minutes(arguments.get("dakika")),
-            tomorrow="yarin" in normalize(self._message).split(),
+            minutes=min(asked_minutes(self._message) or DEFAULT_MINUTES, MAX_MINUTES),
+            day=asked_day(self._message, today),
         )
         if call.station and call.destination and is_reversed(
             call.station, call.destination, self._message
@@ -315,15 +324,6 @@ class _Conversation:
         if call.tool == "hattin_ilk_son_seferi":
             call.station = None
         return call
-
-    def _minutes(self, value: object) -> int:
-        """Süre soruda söylenmişse modelin çıkardığı değer, söylenmemişse varsayılan."""
-        if not _DURATION.search(normalize(self._message)):
-            return DEFAULT_MINUTES
-        try:
-            return min(max(int(value), 1), MAX_MINUTES)
-        except (TypeError, ValueError):
-            return DEFAULT_MINUTES
 
     # 2. Adları veritabanıyla eşleştirme
 
@@ -438,7 +438,8 @@ class _Conversation:
             upcoming = self._first_after(call, self._listed_until)
             subject = f"{call.route} hattının seferi" if call.route else "sefer"
             text = (
-                f"{call.station} durağından önümüzdeki {call.minutes} dakikada {subject} yok."
+                f"{call.station} durağından önümüzdeki {answers.duration(call.minutes)} "
+                f"içinde {subject} yok."
             )
             if upcoming:
                 first = upcoming[0]
@@ -450,7 +451,7 @@ class _Conversation:
                 )
             raise _Reply(text + self._coverage_note())
         return answers.departures_in_window(call.station, call.minutes, found), _result(
-            "departures", call, departures=found
+            "departures", call, departures=found[:SHOWN_DEPARTURES], total=len(found)
         )
 
     def _next_departures(self) -> tuple[Facts, dict]:
@@ -462,7 +463,7 @@ class _Conversation:
             raise _Reply("Sonraki 24 saat içinde başka sefer görünmüyor." + self._coverage_note())
         self._listed_until = found[-1].departs_at
         return answers.next_departures(call.station, found), _result(
-            "departures", call, departures=found
+            "departures", call, departures=found, total=len(found)
         )
 
     def _first_after(self, call: Call, moment: datetime, count: int = 3) -> list:
@@ -478,12 +479,13 @@ class _Conversation:
         ]
 
     def _first_and_last(self, call: Call) -> tuple[Facts, dict]:
-        day = self._now.date() + timedelta(days=int(call.tomorrow))
-        day_name = "yarın" if call.tomorrow else "bugün"
+        today = self._now.date()
+        day = call.day or today
+        name = day_name(day, today)
         spans = queries.route_spans(self._db, call.route_id, day)
         if not spans:
-            raise _Reply(f"{call.route} hattının {day_name} seferi yok." + self._coverage_note())
-        return answers.route_spans(call.route, day_name, day, spans), _result(
+            raise _Reply(f"{call.route} hattının {name} seferi yok." + self._coverage_note())
+        return answers.route_spans(call.route, name, day, spans), _result(
             "spans", call, day=day, spans=spans
         )
 

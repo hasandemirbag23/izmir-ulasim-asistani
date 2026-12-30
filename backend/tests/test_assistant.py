@@ -1,5 +1,6 @@
 """Asistan akışı. Dil modelinin yerine cevapları önceden belli bir taklit konur."""
 
+import psycopg
 import pytest
 
 from app.assistant.limits import LIVE, NEAREST, OUT_OF_SCOPE, TRAVEL_TIME
@@ -322,3 +323,31 @@ def test_yalniz_binis_duragi_verilen_gecen_hatlar_sorusu(db):
 def test_model_vazgecse_de_acik_soru_cevaplanir(db):
     answer = ask(db, FakeModel("kapsam_disi", konu="?"), "hangi hatlar carsidan geciyor?")
     assert answer["result"]["station"] == "Çarşı"
+
+
+def test_haftanin_gunu_sorulursa_o_gunun_takvimi(db):
+    model = FakeModel("hattin_ilk_son_seferi", hat="10", gun="bugün")  # model günü yanlış verse de
+    assert "3 Ocak pazar günü seferi yok" in ask(db, model, "10 pazar günü kaçta?")["text"]
+    monday = ask(db, model, "10 pazartesi günü kaçta?")
+    assert monday["result"]["day"] == "2027-01-04"
+
+
+def test_baska_bir_saat_sorulursa_simdiki_seferler_verilmez(db):
+    model = FakeModel("yaklasan_seferler", durak="Çarşı")
+    answer = ask(db, model, "Çarşı'dan saat 18:30'da ne geçer?")
+    assert answer["result"] is None and "şu andan sonraki" in answer["text"]
+
+
+def test_sure_modelden_degil_sorudan_alinir(db):
+    model = FakeModel("yaklasan_seferler", durak="Çarşı", dakika=2)
+    context = ask(db, model, "Çarşı'dan 2 saat içinde ne kalkar?")["done"]["context"]
+    assert context["call"]["minutes"] == 120
+
+
+def test_veritabani_koparsa_hata_soylenir():
+    class Down:
+        def fetch(self, *_):
+            raise psycopg.OperationalError("koptu")
+
+    answer = ask(Down(), FakeModel("duraktan_gecen_hatlar", durak="Çarşı"), "Çarşı'dan ne geçer?")
+    assert "Veritabanına şu anda ulaşılamıyor" in answer["text"] and "done" in answer

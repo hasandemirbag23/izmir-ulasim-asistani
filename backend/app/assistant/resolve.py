@@ -8,7 +8,8 @@ from ..db import TimedDatabase
 from ..models import RouteSummary, StationSummary
 from ..text import name_variants, normalize
 
-MAX_OPTIONS = 6
+SUGGESTIONS = 6  # yazımı benzeyen adlardan en çok bu kadarı önerilir
+MAX_OPTIONS = 30  # aynı adı taşıyan durakların hepsi gösterilir ("Çiftlik" 21 ayrı yerde var)
 
 _STATION_WORDS = re.compile(r"\b(durak|durag|istasyon)\w*|^(binip|inip)\b|\barasi$")
 _NOTHING = re.compile(r"(?!)")
@@ -88,7 +89,7 @@ def find_stations(db: TimedDatabase, name: str) -> list[StationSummary]:
     if exact := queries.stations_by_name(db, variants):
         return exact[:MAX_OPTIONS]
     wanted = variants[1] if len(variants) > 1 else name
-    found = queries.search_stations(db, wanted, MAX_OPTIONS)
+    found = queries.search_stations(db, wanted, SUGGESTIONS)
     if len(found) == 1 and not _is_close(wanted, found[0].name):
         return []  # tek aday sorulmadan kabul edilir; uzak bir benzerlik bunun için yetmez
     return found
@@ -116,7 +117,7 @@ def find_routes(db: TimedDatabase, name: str) -> list[RouteSummary]:
     if any(c.isdigit() for c in name):  # olmayan bir hat numarası benzeriyle değiştirilmez
         return []
     for variant in variants:
-        found = queries.search_routes(db, variant, MAX_OPTIONS)
+        found = queries.search_routes(db, variant, SUGGESTIONS)
         if matching := [r for r in found if variant in normalize(f"{r.label} {r.long_name}")]:
             return matching
     return []

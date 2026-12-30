@@ -22,7 +22,12 @@ NEAREST = (
     "Konumunuzu bilmediğim için en yakın durağı bulamıyorum. Durağın adını yazarsanız "
     "oradan geçen hatları söyleyebilirim."
 )
-REFUSALS = (OUT_OF_SCOPE, LIVE, TRAVEL_TIME, NEAREST)
+OTHER_TIME = (
+    "Bir duraktan yalnızca şu andan sonraki seferleri listeleyebiliyorum, başka bir gün ya da "
+    "belirli bir saat için arama yapamıyorum. Süre vererek sorabilirsiniz: “3 saat içinde” gibi. "
+    "Bir hattın başka bir gündeki ilk ve son seferini de söyleyebilirim."
+)
+REFUSALS = (OUT_OF_SCOPE, LIVE, TRAVEL_TIME, NEAREST, OTHER_TIME)
 
 _VEHICLE = re.compile(
     r"\b(otobus|otobs|araba|arac|metro|tramvay|hat|durak|durag|sefer|bin)|\b\d+\b"

@@ -18,6 +18,11 @@ def wait(minutes: int) -> str:
     return f"{minutes} dakika sonra" if minutes > 0 else "şimdi"
 
 
+def duration(minutes: int) -> str:
+    """60'ın katları saat olarak yazılır: "1440 dakika" yerine "24 saat"."""
+    return f"{minutes} dakika" if minutes % 60 or minutes == 60 else f"{minutes // 60} saat"
+
+
 def route_name(label: str) -> str:
     return f"{label} numaralı hat" if label.isdigit() else label
 
@@ -44,11 +49,12 @@ def _departure_lines(departures: list[Departure]) -> tuple[str, str, list[Record
 def departures_in_window(station: str, minutes: int, departures: list[Departure]) -> Facts:
     lines, sentence, records = _departure_lines(departures)
     return Facts(
-        text=f"Durak: {station}\nSüre: önümüzdeki {minutes} dakika\n"
+        text=f"Durak: {station}\nSüre: önümüzdeki {duration(minutes)}\n"
         f"Toplam sefer: {len(departures)}\n{lines}",
-        fallback=f"{station} durağından önümüzdeki {minutes} dakikada {len(departures)} sefer var. "
+        fallback=f"{station} durağından önümüzdeki {duration(minutes)} içinde "
+        f"{len(departures)} sefer var. "
         f"İlk seferler: {sentence}.",
-        records=[*records, Record(f"{minutes} dakika")],
+        records=[*records, Record(duration(minutes))],
     )
 
 
