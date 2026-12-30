@@ -1,0 +1,22 @@
+[
+  ["Bucadan Alsancağa nasıl giderim", "buca", "alsancak"],
+  ["bornovadan konağa otobüs var mı", "bornova", "konak"],
+  ["Gaziemirden Konağa direkt giden var mı", "gaziemir", "konak"],
+  ["karşıyakadan bornovaya hangi otobüs gidiyor", "karsiyaka", "bornova"],
+  ["Çiğliden Karşıyakaya nasıl gidilir", "cigli", "karsiyaka"],
+  ["narlidereden balcovaya ne gider", "narlidere", "balcova"],
+  ["Mavişehirden Karşıyakaya gitmek istiyorum", "mavisehir", "karsiyaka"],
+  ["Güzelbahçeden Narlıdereye otobüs", "guzelbahce", "narlidere"],
+  ["Urladan Güzelbahçeye aktarmasız gidebilir miyim", "urla", "guzelbahce"],
+  ["bostanlıdan karşıyakaya tek otobüsle gidilir mi", "bostanli", "karsiyaka"],
+  ["Şirinyerden Bucaya hangi hat gider", "sirinyer", "buca"],
+  ["Evka 3ten Bornovaya nasıl giderim", "evka 3", "bornova"],
+  ["hataydan konağa giden otobüsler", "hatay", "konak"],
+  ["Menemenden Çiğliye nasıl giderim abi", "menemen", "cigli"],
+  ["Torbalıdan Gaziemire direkt araç var mı", "torbali", "gaziemir"],
+  ["Pınarbaşından Bornovaya ne ile gidilir", "pinarbasi", "bornova"],
+  ["balçovadan üçkuyulara nasıl giderim", "balcova", "uckuyular"],
+  ["Karabağlardan Konağa hangi otobüse binmeliyim", "karabaglar", "konak"],
+  ["Seferihisardan Urlaya otobüs var mı", "seferihisar", "urla"],
+  ["Konaktan Bucaya aktarmasız nasıl gidebilirim", "konak", "buca"]
+]

@@ -60,6 +60,17 @@ seferlerini listeledi. Hiçbirinde bilgi uydurmadı.
 Bu düzeltmelerden sonra ilk iki set yeniden soruldu: 199/200 ve 295/300. Bunlar yalnızca
 bozulma kontrolüdür, sorular artık görülmüş olduğu için başarı ölçüsü sayılmaz.
 
+## 4. Semt adları
+
+Yukarıdaki setlerde durakların tam adı kullanılmıştı. Gerçek bir kullanıcı "balçovadan narlıdereye
+nasıl giderim" diye sorunca asistan, metro bu iki semti bağladığı halde "hat yok" dedi: "Narlıdere"yi
+semt değil, o adı taşıyan tek durak sanmıştı. Ölçümler bu hatayı gösterememişti.
+
+Düzeltmeden sonra elle yazılmış 20 soru (`semt.json`; ilk ölçümde 11/20, kalan 9'unda gereksiz yere
+durak sordu) ve durak adlarından rastgele üretilen 40 soru doğru cevaplandı. `semt.json` düzeltme
+sırasında kullanıldı, 40 soru da belli kalıplardan üretildi; bu sonuçlar gerçek kullanımdaki
+başarıyı göstermez.
+
 ## Yeniden çalıştırma
 
 Veritabanı ve Ollama açıkken `backend` klasöründe:
@@ -67,3 +78,4 @@ Veritabanı ve Ollama açıkken `backend` klasöründe:
     uv run python -m evals.run 200 qwen3:1.7b qwen2.5:3b llama3.2:3b+orneksiz
     uv run python -m evals.pipeline questions_300.json 5
     uv run python -m evals.everyday gunluk_dil_son.json
+    uv run python -m evals.areas 40 2026
