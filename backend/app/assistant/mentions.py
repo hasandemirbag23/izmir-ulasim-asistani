@@ -33,7 +33,7 @@ _ORDINARY = frozenset(
     """metro tramvay otobus durak hat araba arac sabah aksam gece ogle oglen bugun yarin sefer
     merkez hastane okul cami camii pazar market park universite garaj ev koy yol liman sahil
     carsamba persembe cuma cumartesi pazartesi sali saat dakika tane nere bura ora sira
-    ilk son kac ucret bilet kart bayram tatil eski asagi yukari""".split()
+    izmir ilk son kac ucret bilet kart bayram tatil eski asagi yukari""".split()
 )
 
 
@@ -66,9 +66,18 @@ def find_mentions(db: TimedDatabase, question: str) -> tuple[str, list[Mention]]
         if name in stations:
             return stations[name], False
         # Eksiz tek söz ("yeni") semt sayılmaz; "Yeni ..." diye başlayan çok durak var.
-        certain = case != "plain" or _STOP_WORD.fullmatch(following)
+        certain = case != "plain" or only_names or _STOP_WORD.fullmatch(following)
         return (areas[name], False) if name in areas and certain else None
 
+    # "konak bornova", "bostanlı": mesaj yalnızca adlardan oluşuyorsa ek aranmaz.
+    only_names = len(words) <= 5 and all(
+        any(
+            first <= i <= last and case == "plain" and name not in _ORDINARY
+            and (name in stations or name in areas)
+            for first, last, name, case in spans
+        )
+        for i in range(len(words))
+    )
     taken: set[int] = set()
     chosen = []
     # Uzun ad kısaya yeğlenir: "Bornova Metro", "Bornova"dan önce.
@@ -77,7 +86,7 @@ def find_mentions(db: TimedDatabase, question: str) -> tuple[str, list[Mention]]
         found = meaning(name, case, following)
         if not found or taken & set(range(first, last + 1)):
             continue
-        between = any(w.startswith("arasi") for w in words)  # "Tınaztepe Konak arası"
+        between = only_names or any(w.startswith("arasi") for w in words)  # "Tınaztepe Konak arası"
         if not found[1] and case == "plain" and first == last and not between and not re.match(
             r"durag|durak|istasyon|taraf|arasi", following
         ):

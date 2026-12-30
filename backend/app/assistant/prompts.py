@@ -65,6 +65,14 @@ Toplam sefer: 7
      "Otogar durağından önümüzdeki 20 dakikada 7 sefer var. İlk sefer 302 numaralı "
      "hat, Egekent 2 yönü, saat 09:14 (4 dakika sonra). Ardından 54 numaralı hat, Şirinyer "
      "yönü, saat 09:16 (6 dakika sonra)."),
+    ("""Durak: Şirinyer Aktarma
+Zaman: yarın saat 09:00 sonrası 30 dakika
+Toplam sefer: 6
+54 | Otogar yönü | 09:02
+302 | Egekent 2 yönü | 09:07""",
+     "Şirinyer Aktarma durağından yarın saat 09:00 sonrası 30 dakikada 6 sefer var. İlk sefer "
+     "54 numaralı hat, Otogar yönü, saat 09:02. Ardından 302 numaralı hat, Egekent 2 yönü, "
+     "saat 09:07."),
     ("""Durak: Otogar
 Sonraki seferler
 302 | Egekent 2 yönü | 09:29 | 19 dakika sonra""",
@@ -75,6 +83,12 @@ Gün: bugün
 Otogar yönü | ilk 06:40 | son 00:20 (ertesi gün)""",
      "54 hattında bugün Şirinyer yönüne ilk sefer saat 06:10, son sefer saat 23:45. "
      "Otogar yönüne ise ilk sefer saat 06:40, son sefer ertesi gün saat 00:20."),
+    ("""Hat: Sahil Tramvayı
+Gün: yarın
+Her iki yön | ilk 05:50 | son 23:30""",
+     "Sahil Tramvayı hattında yarın her iki yönde de ilk sefer saat 05:50, son sefer saat 23:30."),
+    ("""Durak: Sahil Park
+Geçen tek hat: 47 (otobüs)""", "Sahil Park durağından yalnızca 47 geçiyor."),
     ("""Durak: Egekent 2
 Toplam hat: 3
 Otobüs: 54, 302

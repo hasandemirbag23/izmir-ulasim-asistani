@@ -71,6 +71,21 @@ durak sordu) ve durak adlarından rastgele üretilen 40 soru doğru cevaplandı.
 sırasında kullanıldı, 40 soru da belli kalıplardan üretildi; bu sonuçlar gerçek kullanımdaki
 başarıyı göstermez.
 
+## 5. Dört soru tipi, serbest dille
+
+Şartnamedeki dört soru tipi günlük dille yazıldı: "bucadayım konağa geçeceğim ne bineyim".
+Fonksiyon ve parametrelerin hepsi doğruysa soru doğru sayılır. "Son hal" sütunu, hatalar görülüp
+düzeltildikten sonradır; yeni sorulardaki başarıyı yalnızca ilk deneme sütunu gösterir.
+
+| Set | İlk deneme | Son hal |
+|---|---|---|
+| `core.json` (adlar henüz modele bırakılıyordu) | 32/42 | 42/42 |
+| `core_son.json` | 33/40 | 38/40 |
+| `core_son2.json` | 26/30 | 29/30 |
+
+Ayrıca arayüzde yaklaşık 130 mesajlık sohbet yapıldı. Takip sorularındaki ve saatli sorulardaki
+hatalar burada görüldü, çünkü yukarıdaki setlerde her soru tek başına soruluyor.
+
 ## Yeniden çalıştırma
 
 Veritabanı ve Ollama açıkken `backend` klasöründe:
@@ -79,3 +94,4 @@ Veritabanı ve Ollama açıkken `backend` klasöründe:
     uv run python -m evals.pipeline questions_300.json 5
     uv run python -m evals.everyday gunluk_dil_son.json
     uv run python -m evals.areas 40 2026
+    uv run python -m evals.core core_son2.json

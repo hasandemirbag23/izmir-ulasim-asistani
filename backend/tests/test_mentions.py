@@ -27,3 +27,8 @@ def test_adlar_eklerinden_ayrilir(db, question, rewritten):
 def test_cikilan_ve_gidilen_yer_ayirt_edilir(db):
     _, found = find_mentions(TimedDatabase(db), "çarşıya gideceğim, fuardan ne var")
     assert [(m.name, m.case) for m in found] == [("Çarşı", "to"), ("Fuar", "from")]
+
+
+def test_mesaj_yalniz_adlardan_olusuyorsa(db):
+    text, found = find_mentions(TimedDatabase(db), "çarşı fuar")
+    assert [m.name for m in found] == ["Çarşı", "Fuar"]

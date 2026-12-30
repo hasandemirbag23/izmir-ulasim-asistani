@@ -24,11 +24,30 @@ NEAREST = (
     "oradan geçen hatları söyleyebilirim."
 )
 OTHER_TIME = (
-    "Bir duraktan yalnızca şu andan sonraki seferleri listeleyebiliyorum, başka bir gün ya da "
-    "belirli bir saat için arama yapamıyorum. Süre vererek sorabilirsiniz: “3 saat içinde” gibi. "
-    "Bir hattın başka bir gündeki ilk ve son seferini de söyleyebilirim."
+    "Hangi saatteki seferlere bakayım? Durağı, günü ve saati birlikte yazar mısınız? "
+    "Örneğin: “Yarın 08:00'de Konak İskele durağından ne kalkıyor?”"
 )
-REFUSALS = (OUT_OF_SCOPE, LIVE, TRAVEL_TIME, NEAREST, OTHER_TIME)
+GREETING = (
+    "Merhaba! İzmir'deki otobüs, metro ve tramvay tarifesine bakabilirim. Örneğin "
+    "“Balçova'dan Konak'a nasıl giderim?” ya da “Metro kaçta kapanıyor?” diye sorabilirsiniz."
+)
+THANKS = "Rica ederim. Başka bir durak ya da hat sorabilirsiniz."
+REFUSALS = (OUT_OF_SCOPE, LIVE, TRAVEL_TIME, NEAREST, OTHER_TIME, GREETING, THANKS)
+
+_GREETING = re.compile(
+    r"(merhaba\w*|selam\w*|slm|mrb|gunaydin|iyi (gunler|aksamlar)|hey|alo)"
+    r"( (merhaba\w*|selam\w*|naber|nasilsin\w*))?"
+)
+_THANKS = re.compile(
+    r"(cok )?(tesekkur\w*|sag ?ol\w*|eyvallah|tamam|tamamdir|super|harika)( \w+)?"
+)
+
+
+def small_talk(question: str) -> str | None:
+    text = normalize(question)
+    if _GREETING.fullmatch(text):
+        return GREETING
+    return THANKS if _THANKS.fullmatch(text) else None
 
 _VEHICLE = re.compile(
     r"\b(otobus|otobs|araba|arac|metro|tramvay|hat|durak|durag|sefer|bin)|\b\d+\b"
@@ -193,13 +212,32 @@ def asks_which_routes(question: str) -> bool:
     )
 
 
+_KIND_QUESTION = re.compile(
+    r"(peki|hic|burada|buradan|orada|oradan|izmirde|izmir de|ya|da|veya|ve|baska"
+    r"|(metro|tramvay|otobus)(su|u)?|yok ?mu|var ?mi|gec(er|iyor|mez|miyor) ?m[iu]| )+"
+)
+
+
 def asked_kinds(question: str) -> list[str]:
-    """"metro ya da otobüs yok mu" -> [metro, otobus]; başka bir şey sorulmuyorsa."""
+    """"metro ya da otobüs yok mu" -> [metro, otobus]; mesajda başka bir söz varsa boş."""
     text = normalize(question)
-    asks = re.search(r"\b(yok|var|gec(er|iyor|mez|miyor)) ?m[iu]\b", text)
-    if not asks or re.search(r"\d", text):
+    if not _KIND_QUESTION.fullmatch(text) or not re.search(r" ?m[iu]$", text):
         return []
-    return [kind for kind in ("metro", "tramvay", "otobus") if re.search(rf"\b{kind}", text)]
+    return [kind for kind in ("metro", "tramvay", "otobus") if kind in text]
+
+
+def asked_kind(question: str) -> str | None:
+    """Hat numarası yerine söylenen tür: "metro kaçta kapanıyor"."""
+    found = re.search(r"\b(metro|tramvay)(?!\w* (durag|durak|istasyon))", normalize(question))
+    return found and found[1]
+
+
+def asks_if_passes(question: str) -> bool:
+    """"alsancakta duruyor mu", "Şirinyer'e uğrar mı"; araç adı geçmiyorsa."""
+    text = normalize(question)
+    return re.search(r"\b(dur|gec|ugr)\w* m[iu]\b", text) is not None and not re.search(
+        r"\b(otobus|metro|tramvay|hat|arac|araba)", text
+    )
 
 
 def is_vehicle_word(name: str) -> bool:

@@ -86,6 +86,25 @@ def departures_in_window(station: str, minutes: int, departures: list[Departure]
     )
 
 
+def departures_at(station: str, day: str, start: datetime, minutes: int,
+                  departures: list[Departure]) -> Facts:
+    """İleri bir saatteki seferler: "kaç dakika sonra" yerine yalnızca saat yazılır."""
+    shown = departures[:MENTIONED]
+    when = f"{day} saat {clock(start)} sonrası {duration(minutes)}"
+    lines = "\n".join(f"{d.route} | {d.headsign} yönü | {clock(d.departs_at)}" for d in shown)
+    sentence = "; ".join(
+        f"{route_name(d.route)}, {d.headsign} yönü, saat {clock(d.departs_at)}" for d in shown
+    )
+    return Facts(
+        text=f"Durak: {station}\nZaman: {when}\nToplam sefer: {len(departures)}\n{lines}",
+        fallback=f"{station} durağından {day} saat {clock(start)} sonrasındaki "
+        f"{duration(minutes)} içinde {len(departures)} sefer var. İlk seferler: {sentence}.",
+        records=[Record(clock(d.departs_at), (d.route, d.headsign)) for d in shown]
+        + [Record(clock(start))],
+        required=(station, day),
+    )
+
+
 def next_departures(station: str, departures: list[Departure]) -> Facts:
     lines, sentence, records = _departure_lines(departures)
     return Facts(
@@ -102,6 +121,13 @@ def station_routes(station: str, routes: list[StationRoute]) -> Facts:
         if route.label not in labels:
             labels.append(route.label)
     total = sum(len(labels) for labels in by_kind.values())
+    if total == 1:
+        [(kind, [label])] = by_kind.items()
+        return Facts(
+            text=f"Durak: {station}\nGeçen tek hat: {label} ({kind.lower()})",
+            fallback=f"{station} durağından yalnızca {label} geçiyor.",
+            records=[],
+        )
     lines = [f"{kind}: {', '.join(labels)}" for kind, labels in by_kind.items()]
     return Facts(
         text=f"Durak: {station}\nToplam hat: {total}\n" + "\n".join(lines),
@@ -113,6 +139,18 @@ def station_routes(station: str, routes: list[StationRoute]) -> Facts:
 def route_spans(route: str, day_name: str, day: date, spans: list[ServiceSpan]) -> Facts:
     def written(moment: datetime) -> str:
         return clock(moment) + (" (ertesi gün)" if moment.date() > day else "")
+
+    if len(spans) == 2 and len({(s.first, s.last) for s in spans}) == 1:
+        first, last = written(spans[0].first), written(spans[0].last)
+        return Facts(
+            text=f"Hat: {route}\nGün: {day_name}\nHer iki yön | ilk {first} | son {last}",
+            fallback=f"{route} hattında {day_name} her iki yönde de ilk sefer saat {first}, "
+            f"son sefer saat {last}.",
+            records=[
+                Record(clock(spans[0].first), ("ilk",)),
+                Record(clock(spans[0].last), ("son",)),
+            ],
+        )
 
     lines = "\n".join(
         f"{s.headsign} yönü | ilk {written(s.first)} | son {written(s.last)}" for s in spans
@@ -157,6 +195,7 @@ def routes_between_areas(origin: str, destination: str, routes: list[DirectRoute
         f"{len(routes)} hat var. En az duraklı olanı {route_name(best.route)}: {best.origin} "
         f"durağından {best.destination} durağına {best.stop_count} durak.",
         records=[Record(f"{best.stop_count} durak", (best.route,))],
+        required=(origin, destination, best.origin, best.destination),
     )
 
 

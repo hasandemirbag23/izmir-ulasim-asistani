@@ -14,6 +14,7 @@ from app.assistant.limits import (
 from app.assistant.llm import ModelUnavailable, ToolCall
 from app.assistant.resolve import _is_close
 from app.assistant.service import Assistant, ChatRequest
+from app.assistant.verify import Facts, UnsupportedText, verified_stream
 from tests.test_queries import at
 
 NOW = at(2026, 12, 30, 7, 55)
@@ -254,7 +255,7 @@ def test_yonelme_ekli_ad_varis_sayilir(db):
     model = FakeModel("aktarmasiz_hatlar", baslangic="Çarşıya", varis="yolcu")
     asked = ask(db, model, "Çarşıya gitmek için hangi arabaya bineceğim?")
     assert asked["done"]["context"]["asked_slot"] == "station"
-    assert asked["done"]["context"]["call"]["destination"] == "Çarşıya"
+    assert asked["done"]["context"]["call"]["destination"] == "Çarşı"
 
 
 def test_hattin_guzergahi(db):
@@ -342,8 +343,10 @@ def test_haftanin_gunu_sorulursa_o_gunun_takvimi(db):
 
 def test_baska_bir_saat_sorulursa_simdiki_seferler_verilmez(db):
     model = FakeModel("yaklasan_seferler", durak="Çarşı")
-    answer = ask(db, model, "Çarşı'dan saat 18:30'da ne geçer?")
-    assert answer["result"] is None and "şu andan sonraki" in answer["text"]
+    call = ask(db, model, "Çarşı'dan saat 18:30'da ne geçer?")["done"]["context"]["call"]
+    assert "T18:30" in str(call["start"]) or "18:30" in str(call["start"])
+    vague = ask(db, model, "Çarşı'dan yarın ne geçer?")
+    assert vague["result"] is None and "Hangi saatteki" in vague["text"]
 
 
 def test_sure_modelden_degil_sorudan_alinir(db):
@@ -480,3 +483,82 @@ def test_durakta_olmayan_arac_turu_yakin_duraklarda_aranir(db):
         "text"
     ]
     assert "otobüs hattı geçiyor" in text and "500 metre çevresinden metro geçmiyor" in text
+
+
+def test_takip_sorusu_onceki_cevaba_baglanir(db):
+    spans = ask(db, FakeModel("hattin_ilk_son_seferi", hat="10"), "10 kaçta başlıyor")
+    context = spans["done"]["context"]
+    assert ask(db, FakeModel(), "peki yarın", context=context)["result"]["day"] != (
+        spans["result"]["day"]
+    )
+    assert ask(db, FakeModel(), "çarşıda duruyor mu", context=context)["text"].startswith("Evet")
+
+
+def test_aktarmasiz_hattan_sonra_ne_zaman_kalktigi_sorulur(db):
+    model = FakeModel("aktarmasiz_hatlar", baslangic="Fuar", varis="Göl")
+    context = ask(db, model, "Fuar'dan Göl'e nasıl giderim")["done"]["context"]
+    call = ask(db, FakeModel("yaklasan_seferler"), "ne zaman kalkıyor", context=context)["done"][
+        "context"
+    ]["call"]
+    assert call["tool"] == "yaklasan_seferler" and call["route"] == "40"
+
+
+@pytest.mark.parametrize(
+    ("message", "start"), [("merhaba", "Merhaba"), ("teşekkürler", "Rica ederim")]
+)
+def test_selam_ve_tesekkur(db, message, start):
+    assert ask(db, FakeModel(), message)["text"].startswith(start)
+
+
+def test_son_sefer_uydurulamaz():
+    facts = Facts(text="Durak: Çarşı\nToplam sefer: 9\n10 | Göl yönü | 08:00", fallback="yedek")
+    with pytest.raises(UnsupportedText):
+        list(verified_stream(facts, ["Son sefer 10 numaralı hat, Göl yönü, saat 08:00."]))
+
+
+def test_yalniz_durak_adi_yazilirsa_hatlari_listelenir(db):
+    assert ask(db, FakeModel(), "Şehir Garı")["result"]["kind"] == "routes"
+
+
+def test_saat_sorulduysa_saatsiz_liste_verilmez(db):
+    answer = ask(db, FakeModel("duraktan_gecen_hatlar"), "saat 18:30da şehir garından ne geçer")
+    assert answer["done"]["context"]["call"]["tool"] == "yaklasan_seferler"
+
+
+def test_oradan_onceki_duragi_gosterir(db):
+    first = ask(db, FakeModel("duraktan_gecen_hatlar"), "Şehir Garı durağından hangi hatlar geçer")
+    context = first["done"]["context"]
+    call = ask(db, FakeModel("hat_guzergahi"), "oradan çarşıya", context=context)["done"][
+        "context"
+    ]["call"]
+    assert (call["tool"], call["station"], call["destination"]) == (
+        "aktarmasiz_hatlar", "Şehir Garı", "Çarşı",
+    )
+
+
+def test_donus_yonu_sorulabilir(db):
+    model = FakeModel("aktarmasiz_hatlar", baslangic="Çarşı", varis="Şehir Garı")
+    context = ask(db, model, "çarşıdan şehir garına nasıl giderim")["done"]["context"]
+    call = ask(db, FakeModel(), "peki dönüş", context=context)["done"]["context"]["call"]
+    assert (call["station"], call["destination"]) == ("Şehir Garı", "Çarşı")
+
+
+def test_saatli_sorudan_sonra_gun_degisir_saat_kalir(db):
+    first = ask(db, FakeModel("yaklasan_seferler"), "yarın 9'da şehir garından ne kalkıyor")
+    before = first["done"]["context"]["call"]["start"]
+    followed = ask(db, FakeModel(), "peki cumartesi", context=first["done"]["context"])
+    after = followed["done"]["context"]["call"]["start"]
+    assert after[:10] != before[:10] and after[10:] == before[10:]
+
+
+def test_oradan_model_cagrilmadan_baglanir(db):
+    first = ask(db, FakeModel("duraktan_gecen_hatlar"), "Şehir Garı durağından hangi hatlar geçer")
+    call = ask(db, FakeModel("kapsam_disi"), "oradan çarşıya", context=first["done"]["context"])[
+        "done"
+    ]["context"]["call"]
+    assert (call["station"], call["destination"]) == ("Şehir Garı", "Çarşı")
+
+
+def test_gece_sorulduysa_butun_hatlar_listelenmez(db):
+    answer = ask(db, FakeModel("duraktan_gecen_hatlar"), "gece şehir garından otobüs var mı")
+    assert answer["done"]["context"]["call"]["tool"] == "yaklasan_seferler"

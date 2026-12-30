@@ -9,7 +9,7 @@ import re
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 
-from ..text import normalize
+from ..text import fix_suffixes, normalize
 
 
 class UnsupportedText(Exception):
@@ -29,6 +29,7 @@ class Facts:
     text: str
     fallback: str
     records: list[Record] = field(default_factory=list)
+    required: tuple[str, ...] = ()  # cümlede geçmesi şart olan adlar
 
 
 _VALUE = re.compile(r"\d{1,2}[:.]\d{2}|\d+(?= dakika)|\d+(?= durak)|\d+")
@@ -59,6 +60,9 @@ class Checker:
         for claim in ("ertesi", "yarın", "gece yarısı"):
             if claim in text.lower() and claim not in self._text:
                 raise UnsupportedText(claim)
+        # "Son sefer" iddiası da: iki seferlik listenin ikincisi günün son seferi değildir.
+        if re.search(r"\bson sefer", text.lower()) and not re.search(r"\bson\b", self._text):
+            raise UnsupportedText("son sefer")
         for match in re.finditer(r"[^\W\d_]+", text):
             word = match.group()
             if word[0].isupper():
@@ -118,9 +122,13 @@ def verified_stream(facts: Facts, pieces: Iterable[str]) -> Iterator[str]:
         safe = words[-2] if len(words) >= 2 else 0
         if safe > released:
             checker.check(text[: words[-1]])
-            yield text[released:safe]
+            yield fix_suffixes(text[released:safe])
             released = safe
     checker.check(text)
+    said = normalize(text)
+    for name in facts.required:  # son harf ekle değişebilir: "Alsancak" -> "Alsancağa"
+        if normalize(name)[:-1] not in said:
+            raise UnsupportedText(f"eksik: {name}")
     if not text.strip():
         raise UnsupportedText("boş cevap")
-    yield text[released:].rstrip()
+    yield fix_suffixes(text[released:].rstrip())

@@ -44,7 +44,14 @@ from .resolve import (
     station_in_question,
 )
 from .verify import Facts, UnsupportedText, verified_stream
-from .when import asked_day, asked_minutes, asks_other_time, day_name
+from .when import (
+    asked_day,
+    asked_minutes,
+    asked_start,
+    asks_other_time,
+    day_name,
+    without_clock,
+)
 
 logger = logging.getLogger("app.assistant")
 
@@ -74,6 +81,10 @@ class Call(BaseModel):
     route: str | None = Field(None, max_length=100)
     route_id: int | None = None
     minutes: int = Field(DEFAULT_MINUTES, ge=1, le=MAX_MINUTES)
+    start: AwareDatetime | None = None  # sorulan saat ("yarın 08:00"); boşsa şu an
+    # Aktarmasız hat cevabında önerilen hat ve biniş durağı: "ne zaman kalkıyor?" bunu sorar.
+    best_route_id: int | None = None
+    best_station_id: int | None = None
     day: date | None = None  # ilk ve son sefer sorusunda sorulan gün; boşsa bugün
 
 
@@ -136,6 +147,7 @@ class _Conversation:
         self._question = request.message  # belirsizlik cevabında asıl soruya döner
         self._listed_until: datetime | None = None
         self._counted = False
+        self._clockless = request.message  # saat sözü çıkarılmış soru
         self._mentions: list[Mention] = []
         self._timings: dict[str, float] = {}
         self._areas: dict[str, list[Place]] = {}  # durak yerine semt söylendiyse o semtin durakları
@@ -203,6 +215,8 @@ class _Conversation:
         """Çalıştırılacak çağrıyı döndürür; önceki listenin devamı istenmişse "next"."""
         if chosen := self._answer_to_our_question():
             return chosen
+        if reply := limits.small_talk(self._message):
+            raise _Reply(reply)
         if reply := limits.unanswerable(self._message):
             raise _Reply(reply)
         if self._context and limits.is_objection(self._message):
@@ -214,12 +228,18 @@ class _Conversation:
         if counted := self._count():
             return counted
         yield Event(type="step", data={"text": "Soru anlaşılıyor"})
-        text, self._mentions = find_mentions(self._db, self._message)
+        self._clockless = without_clock(self._message, self._now)
+        text, self._mentions = find_mentions(self._db, self._clockless)
+        if followed := self._follow_up():
+            return followed
         if (kinds := limits.asked_kinds(self._message)) and not self._mentions and (
             self._context and self._context.call and self._context.call.station_id
             and self._context.call.tool in ("duraktan_gecen_hatlar", "yaklasan_seferler")
         ):
             raise _Reply(self._kinds_around(self._context.call, kinds))
+        if len(kinds) == 1 and not self._mentions and not self._context:
+            self._counted = True  # "izmirde metro var mı"
+            raise _Reply(answers.totals(queries.totals(self._db), "hat", kinds[0]))
         started = time.perf_counter()
         selected = self._llm.select_tool(text, self._previous())
         if selected and selected.name == "sonraki_seferler" and not self._continues_list():
@@ -238,6 +258,49 @@ class _Conversation:
         if selected.name == "sonraki_seferler":
             return "next"
         return self._to_call(selected)
+
+    def _follow_up(self) -> Call | None:
+        """Önceki soruyu tek yönüyle değiştiren kısa mesaj: "peki yarın"."""
+        before = self._context.call if self._context else None
+        words = normalize(self._message).split()
+        if before is None or len(words) > 6:
+            return None
+        places = [m for m in self._mentions if not m.is_route]
+        if len(self._mentions) == len(places) == 1 and before.route_id and (
+            before.tool in ROUTE_TOOLS and limits.asks_if_passes(self._message)
+        ):
+            return Call(tool="hat_guzergahi", route=before.route, route_id=before.route_id,
+                        station=places[0].name)
+        if before.tool == "aktarmasiz_hatlar" and len(places) == len(words) == 1 and (
+            slot := {"from": "station", "to": "destination"}.get(places[0].case)
+        ):  # "ege üniversitesine nasıl giderim" ... "konaktan"
+            return before.model_copy(update={slot: places[0].name, f"{slot}_id": None})
+        if before.station and [m.case for m in places] == ["to"] and (
+            re.match(r"(peki )?(bu|o|su)radan\b", " ".join(words))
+        ):  # "Konak İskele'den hangi hatlar geçiyor" ... "oradan bornovaya"
+            return Call(tool="aktarmasiz_hatlar", station=before.station,
+                        station_id=before.station_id, destination=places[0].name)
+        if self._mentions or limits.asked_kind(self._message):
+            return None
+        day = asked_day(self._message, self._now.date())
+        if before.tool == "hattin_ilk_son_seferi" and day and not re.search(r"\d", self._message):
+            return before.model_copy(update={"day": day})
+        if before.tool == "yaklasan_seferler" and (start := asked_start(self._message, self._now)):
+            return before.model_copy(update={"start": start})
+        if before.tool == "yaklasan_seferler" and day:
+            if before.start is None:
+                raise _Reply(limits.OTHER_TIME)
+            # "yarın 9'da ne kalkıyor" ... "peki cumartesi": saat aynı kalır.
+            moved = datetime.combine(day, before.start.timetz())
+            return before.model_copy(update={"start": moved})
+        if before.tool == "aktarmasiz_hatlar" and before.station and before.destination and (
+            re.search(r"\b(donus\w*|tersi|geri donus)\b", " ".join(words))
+        ):
+            return Call(tool=before.tool, station=before.destination, destination=before.station,
+                        station_id=before.destination_id, destination_id=before.station_id)
+        if before.tool == "aktarmasiz_hatlar" and "kac durak" in " ".join(words):
+            return before
+        return None
 
     def _count(self) -> Call | None:
         """"Kaç durak var?", "Buca'da kaç durak var?", "kaç metro hattı var?" """
@@ -281,7 +344,11 @@ class _Conversation:
     def _journey(self) -> tuple[str, str] | None:
         """Soruda hem çıkılan hem gidilen yer varsa ikisi: "Buca'dayım, Konak'a ..." """
         places = [m for m in self._mentions if not m.is_route]
-        if len(places) == 2 and re.search(r"\barasi", normalize(self._message)):
+        names_only = " ".join(m.name for m in self._mentions)
+        if len(places) == 2 and (
+            re.search(r"\barasi", normalize(self._message))
+            or normalize(names_only) == normalize(self._message)
+        ):
             return places[0].name, places[1].name  # "Evka 3 Konak arası"
         origin = next((m.name for c in ("from", "at") for m in places if m.case == c), None)
         destination = next((m.name for m in places if m.case == "to"), None)
@@ -294,6 +361,14 @@ class _Conversation:
         Konu ulaşım değilse None döner ve kullanıcıya bilginin veride olmadığı söylenir.
         """
         question = self._message
+        if limits.asked_kind(self._nameless()) and limits.asks_first_or_last(question):
+            return ToolCall("hattin_ilk_son_seferi", {})
+        if len(self._mentions) == 1 and not self._mentions[0].is_route:
+            rest = self._nameless()
+            if not rest or rest == "durak":  # yalnızca durağın adı yazılmış
+                return ToolCall("duraktan_gecen_hatlar", {"durak": self._mentions[0].name})
+            if re.fullmatch(r"(simdi |su an )?(ne(ler)? (var|kalkiyor|geciyor|gecer))", rest):
+                return ToolCall("yaklasan_seferler", {"durak": self._mentions[0].name})
         if not limits.is_about_trips(question):
             return None
         if station := station_in_question(self._db, question):
@@ -309,6 +384,16 @@ class _Conversation:
         if gave_up and not limits.lacks_only_a_name(question):
             return None
         return ToolCall(limits.intended_tool(question), {})
+
+    def _nameless(self) -> str:
+        """Soru, bulunan adlar ve ekleri çıkarılınca: "Üçyol Metro'dan ne geçer" -> "ne gecer"."""
+        text = normalize(self._clockless)
+        for mention in self._mentions:
+            name = normalize(mention.name)
+            if name.endswith("k"):
+                name = f"{name[:-1]}[kg]"
+            text = re.sub(rf"\b{name} ?(n?[dt][ae]n?(yim|yiz)?|[yn]?[aeiu]|n?[iu]n)?\b", " ", text)
+        return " ".join(text.split())
 
     def _continues_list(self) -> bool:
         return bool(
@@ -369,8 +454,12 @@ class _Conversation:
         arguments = selected.arguments
         before = self._context.call if self._context else None
         today = self._now.date()
-        if selected.name == "yaklasan_seferler" and asks_other_time(self._message, today):
-            raise _Reply(limits.OTHER_TIME)
+        start = None
+        tool = self._feasible(selected.name)
+        if tool == "yaklasan_seferler" and asks_other_time(self._message, today):
+            start = asked_start(self._message, self._now)
+            if start is None:
+                raise _Reply(limits.OTHER_TIME)
 
         def name(key: str) -> str | None:
             value = str(arguments.get(key) or "").strip()[:100]
@@ -379,15 +468,16 @@ class _Conversation:
                 return None
             if key == "hat" or not is_station(self._db, value):  # "Hacı Bayram" gerçek bir ad
                 value = limits.without_fillers(value)
-            return ground_name(value, self._message)
+            return ground_name(value, self._clockless)
 
         call = Call(
-            tool=self._feasible(selected.name),
+            tool=tool,
             station=name("durak") or name("baslangic"),
             destination=name("varis"),
             route=name("hat"),
             minutes=min(asked_minutes(self._message) or DEFAULT_MINUTES, MAX_MINUTES),
             day=asked_day(self._message, today),
+            start=start,
         )
         self._use_mentions(call)
         if call.station and limits.is_vehicle_word(call.station) and not re.search(
@@ -417,19 +507,22 @@ class _Conversation:
             call.tool = "hattin_ilk_son_seferi"
         if call.tool in ROUTE_TOOLS and not call.route:
             # "metronun son seferi": hat numarası yok ama tür söylenmiş
-            kind = re.search(r"\b(metro|tramvay)", normalize(self._message))
-            call.route = kind and kind.group()
+            call.route = limits.asked_kind(self._nameless())
         if call.tool == "hat_guzergahi" and call.station and not call.route and (
             limits.asks_passing_routes(self._message)
         ):
             call.tool = "duraktan_gecen_hatlar"  # "hangi hatlar Market'ten geçiyor"
         if call.tool == "yaklasan_seferler" and not (call.station or call.route) and (
             limits.asks_first_or_last(self._message)
-            and (route := route_in_question(self._db, self._message, ""))
+            and (route := route_in_question(self._db, self._clockless, ""))
         ):
             call.tool, call.route = "hattin_ilk_son_seferi", route.label
         # Söylenmeyen durak ya da hat önceki sorudan tamamlanır: "peki hangi hatlar geçiyor?"
-        if before and call.tool not in ROUTE_TOOLS and not call.station:
+        if before and before.best_station_id and call.tool == "yaklasan_seferler" and (
+            not call.station and not call.route
+        ):
+            call.station_id, call.route_id = before.best_station_id, before.best_route_id
+        elif before and call.tool not in ROUTE_TOOLS and not call.station:
             call.station, call.station_id = before.station, before.station_id
         if before and call.tool in ROUTE_TOOLS and not call.route:
             call.route, call.route_id = before.route, before.route_id
@@ -471,11 +564,21 @@ class _Conversation:
         Yalnızca bir durak söylenmişse güzergâh (hat gerekir) ya da aktarmasız hat (gidilecek
         yer gerekir) sorgulanamaz; o durakla cevaplanabilen soru duraktan geçen hatlardır.
         """
+        there = re.search(r"\b(bu|o|su)radan\b", normalize(self._message))
+        known = self._context and self._context.call and self._context.call.station
+        if not self._mentions and known and tool == "hat_guzergahi" and (
+            limits.asks_passing_routes(self._message) and not limits.asked_kind(self._message)
+        ):
+            return "duraktan_gecen_hatlar"  # "oradan hangi hatlar geçiyor"
         if len(self._mentions) != 1 or self._mentions[0].is_route:
             return tool
-        has_number = re.search(r"\d", normalize(self._message).replace(
-            normalize(self._mentions[0].name), ""
-        ))
+        if there and known and self._mentions[0].case == "to":
+            return "aktarmasiz_hatlar"  # "oradan konağa"
+        if tool in ("duraktan_gecen_hatlar", "hat_guzergahi") and (
+            asked_start(self._message, self._now) is not None
+        ):
+            return "yaklasan_seferler"  # saat sorulmuş, saatsiz bir liste cevap olmaz
+        has_number = re.search(r"\d", self._nameless())
         if tool == "hat_guzergahi" and not has_number:
             return "duraktan_gecen_hatlar"
         if tool == "aktarmasiz_hatlar" and self._mentions[0].case != "to" and (
@@ -490,11 +593,27 @@ class _Conversation:
         routes = [m.name for m in self._mentions if m.is_route]
         if call.tool in ("yaklasan_seferler", "duraktan_gecen_hatlar") and len(places) == 1:
             call.station = places[0]
+        if call.tool == "aktarmasiz_hatlar" and (call.station or "").isdigit() and places and (
+            found := queries.routes_by_label(self._db, [call.station])
+        ):  # "72 ile konağa gidebilir miyim"
+            call.tool, call.route, call.station = "hat_guzergahi", found[0].label, places[0]
+            call.destination = None
+            return
+        if call.tool == "aktarmasiz_hatlar" and len(places) == 1 and (
+            self._mentions[-1].case == "to" and not call.destination
+        ):
+            call.station, call.destination = None, places[0]
+        if call.tool == "aktarmasiz_hatlar" and len(places) == 1:
+            # "şehre yeni geldim otogardayım": tek yer var, ekine göre biniş ya da varıştır
+            if self._mentions[-1].case in ("from", "at"):
+                call.station = places[0]
+                if normalize(call.destination or "") not in normalize(self._message):
+                    call.destination = None  # model "şehre" sözünden "Şehir" durağını çıkarmış
         if not routes and call.route and not re.search(r"\d", call.route):
             # Model "121 gece en geç" sorusunda hattı "gece", durağı "121" sanabiliyor.
             if call.station and call.station.isdigit():
                 call.station = None
-            if route := route_in_question(self._db, self._message, call.station or ""):
+            if route := route_in_question(self._db, self._clockless, call.station or ""):
                 routes = [route.label]
             elif not find_routes(self._db, call.route):
                 call.route = None  # "sabah" gibi bir söz; hangi hat olduğu sorulur
@@ -532,7 +651,7 @@ class _Conversation:
             if split:
                 call.route, call.route_id, call.station = split[0].label, split[0].id, split[1]
             elif call.station and not call.route and (route := route_in_question(
-                self._db, self._question, call.station
+                self._db, without_clock(self._question, self._now), call.station
             )):
                 call.route, call.route_id = route.label, route.id
         if call.tool == "aktarmasiz_hatlar" and call.station and not call.station_id:
@@ -622,6 +741,7 @@ class _Conversation:
                 found = queries.direct_routes(self._db, call.station_id, call.destination_id)
                 if not found:
                     return self._between_areas(call)
+                call.best_station_id, call.best_route_id = call.station_id, found[0].route_id
                 return answers.direct_routes(call.station, call.destination, found), _result(
                     "direct", call, routes=found
                 )
@@ -653,6 +773,10 @@ class _Conversation:
                 f"Hayır, veriye göre {call.station} ile {call.destination} arasında aktarmasız hat "
                 f"yok. {WALK_METERS} metre yakınlarındaki duraklara da baktım."
             )
+        best = found[0]
+        stops = queries.within_walk(self._db, ids[0], WALK_METERS)
+        call.best_station_id = next((p.id for p in stops if p.name == best.origin), None)
+        call.best_route_id = best.route_id
         return answers.routes_between_areas(call.station, call.destination, found), _result(
             "direct", call, routes=found
         )
@@ -664,27 +788,45 @@ class _Conversation:
         raise _Ask(slot, text, options)
 
     def _departures(self, call: Call) -> tuple[Facts, dict]:
+        start = call.start or self._now
         found = queries.upcoming_departures(
-            self._db, call.station_id, self._now, call.minutes, call.route_id, ALL_IN_WINDOW
+            self._db, call.station_id, start, call.minutes, call.route_id, ALL_IN_WINDOW
         )
-        self._listed_until = self._now + timedelta(minutes=call.minutes)
+        self._listed_until = start + timedelta(minutes=call.minutes)
+        if call.start:
+            found = [
+                d.model_copy(update={"wait_minutes": wait_minutes(self._now, d.departs_at)})
+                for d in found
+            ]
         if not found:
             upcoming = self._first_after(call, self._listed_until)
             subject = f"{call.route} hattının seferi" if call.route else "sefer"
+            window = "önümüzdeki"
+            if call.start:
+                day = day_name(start.date(), self._now.date())
+                window = f"{day} saat {answers.clock(start)} sonrasındaki"
             text = (
-                f"{call.station} durağından önümüzdeki {answers.duration(call.minutes)} "
+                f"{call.station} durağından {window} {answers.duration(call.minutes)} "
                 f"içinde {subject} yok."
             )
             if upcoming:
                 first = upcoming[0]
                 self._listed_until = first.departs_at
-                day = "" if first.departs_at.date() == self._now.date() else "yarın "
+                same_day = first.departs_at.date() == self._now.date()
+                day = "" if same_day else f"{day_name(first.departs_at.date(), self._now.date())} "
                 text += (
                     f" Sıradaki sefer: {first.route}, {first.headsign} yönü, "
                     f"{day}saat {answers.clock(first.departs_at)}."
                 )
             raise _Reply(text + self._coverage_note())
-        return answers.departures_in_window(call.station, call.minutes, found), _result(
+        facts = (
+            answers.departures_at(
+                call.station, day_name(start.date(), self._now.date()), start, call.minutes, found
+            )
+            if call.start
+            else answers.departures_in_window(call.station, call.minutes, found)
+        )
+        return facts, _result(
             "departures", call, departures=found[:SHOWN_DEPARTURES], total=len(found)
         )
 
