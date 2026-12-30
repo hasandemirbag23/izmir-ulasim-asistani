@@ -86,6 +86,12 @@ düzeltildikten sonradır; yeni sorulardaki başarıyı yalnızca ilk deneme sü
 Ayrıca arayüzde yaklaşık 130 mesajlık sohbet yapıldı. Takip sorularındaki ve saatli sorulardaki
 hatalar burada görüldü, çünkü yukarıdaki setlerde her soru tek başına soruluyor.
 
+## 6. Aktarmalı yollar
+
+`transfers.py`, tek aktarmayla en erken varış saatini uygulamanın SQL sorgusunu kullanmadan, ham
+GTFS dosyalarındaki bütün seferleri deneyerek hesaplar ve uygulamanın bulduğuyla karşılaştırır.
+Rastgele seçilen 14 semt çiftinin 14'ünde sonuç aynı çıktı (3'ünde ikisi de yol bulamadı).
+
 ## Yeniden çalıştırma
 
 Veritabanı ve Ollama açıkken `backend` klasöründe:
@@ -95,3 +101,4 @@ Veritabanı ve Ollama açıkken `backend` klasöründe:
     uv run python -m evals.everyday gunluk_dil_son.json
     uv run python -m evals.areas 40 2026
     uv run python -m evals.core core_son2.json
+    uv run python -m evals.transfers ../data 14 2027

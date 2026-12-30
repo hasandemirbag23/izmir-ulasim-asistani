@@ -103,7 +103,9 @@ sequenceDiagram
     participant M as Dil modeli
     participant V as PostgreSQL
     K->>A: soru
-    A->>M: soru ve 8 fonksiyonun tanımı
+    A->>V: soruda geçen durak ve hat adları
+    V-->>A: "Üçyol Metro"
+    A->>M: adları ayrılmış soru ve 8 fonksiyonun tanımı
     M-->>A: yaklasan_seferler(durak: "Üçyol Metro", dakika: 15)
     A->>V: durağı bul
     V-->>A: tek eşleşme, id 1216
@@ -116,12 +118,16 @@ sequenceDiagram
     A-->>K: denetlenmiş cümle
 ```
 
-1. **Anlama.** Model yalnızca hangi fonksiyonun hangi parametreyle çağrılacağını seçer. GTFS verisi
-   modele gönderilmez.
+1. **Anlama.** Küçük model Türkçe ekleri adın içinde bırakabildiği için soru modele gitmeden önce
+   adlar veritabanında aranır ve eklerinden ayrılır: "bornova metrodan" → "Bornova Metro
+   durağından" (ortanca 3 ms). Hangi fonksiyonun hangi parametreyle çağrılacağını model seçer. Seçtiği
+   fonksiyon sorudaki adlarla çalışamıyorsa (hat söylenmeden güzergâh gibi) uygun olanı kullanılır.
+   GTFS verisi modele gönderilmez. Selamlaşma, "kaç durak var" ve "peki yarın" gibi kısa takip
+   mesajları kurallarla yanıtlanır, model çağrılmaz.
 2. **Eşleştirme.** Modelin yazdığı durak adı kullanıcının sözüyle ve veritabanıyla karşılaştırılır.
    "Balçova'dan Narlıdere'ye" gibi semt sorularında adı o sözle başlayan durakların hepsine bakılır.
    Birden fazla durak uyuyorsa asistan seçim yapmaz, hangisi olduğunu sorar. Süre ("bir buçuk saat")
-   ve gün ("pazar günü") da modelin çıkardığı değerle yetinilmeyip sorudan okunur.
+   gün ve saat ("yarın sabah 8'de") da modelin çıkardığı değerle yetinilmeyip sorudan okunur.
 3. **Hesaplama.** Cevap index'li SQL sorgularından gelir ve modelin cümlesi beklenmeden ekrana konur.
 4. **Anlatma.** Model yalnızca bu sonucu cümleye çevirir.
 5. **Denetim.** Cümledeki saatler, sayılar, hatlar ve adlar sonuçta yoksa ya da yanlış hatta
@@ -135,11 +141,11 @@ asistan bu bilginin veride olmadığını söyler. Her sorunun seçilen fonksiyo
 
 | Fonksiyon | Ne zaman |
 |---|---|
-| `yaklasan_seferler(durak, dakika, hat)` | Duraktan önümüzdeki N dakikada kalkanlar |
+| `yaklasan_seferler(durak, dakika, hat)` | Duraktan önümüzdeki N dakikada ya da sorulan saatten sonra kalkanlar |
 | `sonraki_seferler()` | "Peki ondan sonraki?" |
 | `duraktan_gecen_hatlar(durak)` | Duraktan geçen hatlar |
 | `hattin_ilk_son_seferi(hat, gun)` | Hattın ilk ve son seferi |
-| `aktarmasiz_hatlar(baslangic, varis)` | İki durak arasında aktarmasız hatlar |
+| `aktarmasiz_hatlar(baslangic, varis)` | İki yer arasındaki aktarmasız hatlar ve süresi; yoksa tek aktarmalı en erken varış |
 | `hat_guzergahi(hat, durak)` | Hattın durakları, bir yerden geçip geçmediği |
 | `eksik_bilgi()` | Ulaşım sorusu ama durak ya da hat söylenmemiş |
 | `kapsam_disi(konu)` | Veride cevabı olmayan her şey |
@@ -161,7 +167,9 @@ En küçük model hem en doğru hem en hızlı çıktığı için qwen3:1.7b kul
 kodu geliştirildikten sonra, daha önce sorulmamış 300 yeni soruda asistanın tamamı **286 doğru
 (%95,3)** verdi. Bu sorular kalıplardan üretildiği için gerçek konuşmadan daha düzenlidir. Günlük
 dille yazılmış, geliştirmede hiç kullanılmamış 20 soruda sonuç **15/20** oldu; gerçek kullanıma
-daha yakın olan sayı budur.
+daha yakın olan sayı budur. Şartnamedeki dört soru tipi serbest dille ve daha önce sorulmamış
+sorularla ölçüldüğünde sonuç önce 32/42 çıktı. Adlar modelden önce bulunmaya başlayınca iki yeni
+sette ilk denemede 33/40 ve 26/30 oldu; görülen hatalar sonradan düzeltildi.
 
 Yöntem, soru setleri ve hatalar: [backend/evals/README.md](backend/evals/README.md).
 
@@ -267,8 +275,9 @@ Testler kendi geçici veritabanını kurup siler, uygulamanın verisine dokunmaz
   testleri vardır, ama 1 Ocak gibi günler veride sıradan bir gün olarak görünür.
 - **Gece yarısı seferleri.** ESHOT gece yarısından hemen sonraki seferleri o günün başına yazıyor.
   Bu yüzden bazı hatlarda "ilk sefer" sabah değil 00:00 görünür (örneğin 72, İşçievleri yönü).
-- **Başka bir gün ya da saat.** "Yarın 08:00'de duraktan ne kalkar?" sorusu cevaplanmaz, asistan
-  bunu söyler. Hattın ilk ve son seferi ise başka bir gün için sorulabilir.
+- **Yolculuk süresi tarifeden gelir.** Duraklar arası süre gün içindeki ortancadır, trafiği bilmez.
+- **Yazım hatası.** Tek harflik yanlışlar ("bornva") düzeltilir. Daha bozuk yazımda ya da birden
+  fazla ad uyuyorsa benzer duraklar önerilir.
 - **Verinin süresi.** ESHOT tarifesi 13 Şubat 2027'ye kadar geçerlidir. Sonrasında veri yeniden
   indirilmelidir; süresi dolunca ana sayfada uyarı çıkar.
 - **Günlük dil.** Dolaylı sorularda ("Bavulla bineceğim, körüklü otobüs mü?") asistan bilmediğini
@@ -276,7 +285,8 @@ Testler kendi geçici veritabanını kurup siler, uygulamanın verisine dokunmaz
 - **Semtler durak adından bulunur.** "Buca", adı "Buca" ile başlayan duraklar demektir; veride
   semt sınırı yoktur. Hat bulunamazsa bu durakların 500 metre çevresine de bakılır, semtin daha
   uzaktaki başka adlı durakları hesaba katılmaz.
-- **Aktarmalı yol tarifi yoktur.** Yalnızca aktarmasız hatlar bulunur.
+- **En çok bir aktarma.** Aktarmasız hat varsa yalnızca onlar söylenir. Yoksa tek aktarmayla en
+  erken varış aranır; aktarma için en çok 300 metre (kuş uçuşu) yürünür. İki aktarma aranmaz.
 - **İZBAN ve vapur yoktur.** Kullanılan üç kaynakta yer almazlar.
 - **Aynı adlı duraklar.** Adı ve hatları aynı olan bazı duraklar listede ayırt edilemez, yalnızca
   haritada ayrılır.
@@ -284,7 +294,7 @@ Testler kendi geçici veritabanını kurup siler, uygulamanın verisine dokunmaz
 
 ## Daha fazla zamanım olsaydı
 
-- Aktarmalı rota aramasını eklerdim. Bir sonraki en yararlı özellik bu.
+- İki ve daha fazla aktarmalı yolları da arardım.
 - Gerçek kullanıcı soruları toplayıp ölçümü onlarla genişletirdim; kalıplardan üretilen sorular
   gerçek konuşmayı tam yansıtmıyor.
 - Yeterli soru birikince küçük modeli fonksiyon seçme işine göre eğitmeyi (fine-tuning) denerdim.
