@@ -129,9 +129,15 @@ class _Loader:
     def _load_routes(self, feed: Feed, gtfs: GtfsZip) -> dict[str, int]:
         ids: dict[str, int] = {}
         rows = []
+        by_short_name: dict[str, int] = {}
         for r in gtfs.rows("routes.txt"):
-            ids[r["route_id"]] = route_id = next(self._ids["routes"])
             short, long = r["route_short_name"].strip(), r["route_long_name"].strip()
+            if short in by_short_name:  # metro, M1'in iki yönünü ayrı hat olarak veriyor
+                ids[r["route_id"]] = by_short_name[short]
+                continue
+            ids[r["route_id"]] = route_id = next(self._ids["routes"])
+            if short:
+                by_short_name[short] = route_id
             color = r.get("route_color") or None
             rows.append(
                 (route_id, feed.id, r["route_id"], short or None, long, int(r["route_type"]), color)

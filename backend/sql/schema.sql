@@ -18,6 +18,7 @@ CREATE TABLE routes (
     gtfs_id    text NOT NULL,
     short_name text,
     long_name  text NOT NULL,
+    label      text GENERATED ALWAYS AS (coalesce(short_name, long_name)) STORED,
     route_type smallint NOT NULL,          -- 0 tramvay, 1 metro, 3 otobüs
     color      text,
     search_name text GENERATED ALWAYS AS
@@ -62,6 +63,22 @@ CREATE TABLE service_exceptions (
     PRIMARY KEY (service_id, date)
 );
 
+-- Verilen günde çalışan servisler: haftalık takvim, eksi iptaller, artı eklemeler.
+-- BEGIN ATOMIC gövdesi tablolara adla değil kimlikle bağlanır; aktarma sonunda
+-- şemanın adı değiştiğinde fonksiyon bozulmaz.
+CREATE FUNCTION active_services(day date) RETURNS SETOF integer
+LANGUAGE sql STABLE PARALLEL SAFE
+BEGIN ATOMIC
+    SELECT s.id
+    FROM services s
+    LEFT JOIN service_exceptions e ON e.service_id = s.id AND e.date = day
+    WHERE coalesce(
+        e.is_added,
+        day BETWEEN s.start_date AND s.end_date
+            AND s.weekdays[extract(isodow FROM day)::integer]
+    );
+END;
+
 CREATE TABLE shapes (
     id     integer PRIMARY KEY,
     points jsonb NOT NULL                  -- [[enlem, boylam], ...] harita çizgisi
@@ -75,7 +92,7 @@ CREATE TABLE trips (
     direction      smallint NOT NULL,
     headsign       text NOT NULL,          -- kaynakta yoksa seferin son durağının adı
     departure_secs integer NOT NULL,       -- ilk duraktan kalkış
-    last_sequence  smallint NOT NULL       -- son durakta yolcu alınmaz, ayırt etmek için
+    last_sequence  smallint NOT NULL       -- durak sayısını, dolayısıyla güzergâh çeşidini ayırt eder
 );
 
 -- Saatler, servis gününün başından itibaren saniyedir: 25:10:00 -> 90600.
