@@ -7,6 +7,7 @@ from .models import (
     Departure,
     DirectRoute,
     FeedInfo,
+    Place,
     RouteDetail,
     RouteDirection,
     RouteStop,
@@ -203,6 +204,65 @@ JOIN routes r ON r.id = x.route_id
 ORDER BY x.stop_count, length(r.label), r.label
 """
 
+# "Narlıdere" hem tek bir durağın hem bir semtin adıdır. Semt, adı bu sözle başlayan ve
+# birbirine yakın duraklardır: "Narlıdere İtfaiye", "Narlıdere Cami"...
+_AREA_AROUND = """
+SELECT s.id, s.name, s.lat, s.lon
+FROM stations c
+JOIN stations s ON s.search_name = c.search_name OR s.search_name LIKE c.search_name || ' %%'
+WHERE c.id = %(station)s
+"""
+
+_AREA_BY_NAME = """
+SELECT s.id, s.name, s.lat, s.lon FROM stations s
+WHERE s.search_name = %(name)s OR s.search_name LIKE %(name)s || ' %%'
+ORDER BY s.search_name, s.id
+"""
+
+_WITHIN_WALK = """
+SELECT DISTINCT s.id, s.name, s.lat, s.lon
+FROM stations c
+JOIN stations s
+  ON s.lat BETWEEN c.lat - 0.01 AND c.lat + 0.01 AND s.lon BETWEEN c.lon - 0.01 AND c.lon + 0.01
+ AND sqrt(power((s.lat - c.lat) * 111300, 2)
+          + power((s.lon - c.lon) * 111300 * cos(radians(c.lat)), 2)) <= %(meters)s
+WHERE c.id = ANY(%(stations)s)
+"""
+
+# Hangi durak çiftleri arasında aktarmasız hat var?
+_CONNECTED_STATIONS = """
+SELECT DISTINCT pa.station_id AS origin, pb.station_id AS destination
+FROM stops pa
+JOIN stop_times a ON a.stop_id = pa.id
+JOIN stop_times b ON b.trip_id = a.trip_id AND b.stop_sequence > a.stop_sequence
+JOIN stops pb ON pb.id = b.stop_id
+WHERE pa.station_id = ANY(%(origins)s) AND pb.station_id = ANY(%(destinations)s)
+"""
+
+# İki semtin durakları arasında, her hat için en az duraklı yolculuk.
+_DIRECT_ROUTES_BETWEEN = """
+WITH found AS (
+    SELECT DISTINCT ON (t.route_id)
+           t.route_id, t.headsign, b.stop_sequence - a.stop_sequence AS stop_count,
+           sa.name AS origin, sb.name AS destination
+    FROM stops pa
+    JOIN stations sa ON sa.id = pa.station_id
+    JOIN stop_times a ON a.stop_id = pa.id
+    JOIN stop_times b ON b.trip_id = a.trip_id AND b.stop_sequence > a.stop_sequence
+    JOIN stops pb ON pb.id = b.stop_id
+    JOIN stations sb ON sb.id = pb.station_id
+    JOIN trips t ON t.id = a.trip_id
+    WHERE pa.station_id = ANY(%(origins)s) AND pb.station_id = ANY(%(destinations)s)
+      AND pa.station_id <> pb.station_id
+    ORDER BY t.route_id, stop_count, sa.id, sb.id, t.headsign
+)
+SELECT f.route_id, r.label AS route, r.route_type, f.headsign, f.stop_count,
+       f.origin, f.destination
+FROM found f
+JOIN routes r ON r.id = f.route_id
+ORDER BY f.stop_count, length(r.label), r.label
+"""
+
 _FEEDS = """
 SELECT f.name, f.url, f.downloaded_on,
        least(min(s.start_date), min(e.date)) AS valid_from,
@@ -342,6 +402,43 @@ def get_route(db: Database, route_id: int, day: date) -> RouteDetail | None:
 def direct_routes(db: Database, origin_id: int, destination_id: int) -> list[DirectRoute]:
     rows = db.fetch(
         "aktarmasiz_hatlar", _DIRECT_ROUTES, {"origin": origin_id, "destination": destination_id}
+    )
+    return [DirectRoute(**row) for row in rows]
+
+
+def area_around(db: Database, station_id: int) -> list[Place]:
+    rows = db.fetch("semt_duraklari", _AREA_AROUND, {"station": station_id})
+    return [Place(**row) for row in rows]
+
+
+def area_by_name(db: Database, name: str) -> list[Place]:
+    return [Place(**row) for row in db.fetch("semt_ada_gore", _AREA_BY_NAME, {"name": name})]
+
+
+def within_walk(db: Database, station_ids: list[int], meters: int) -> list[Place]:
+    """Verilen durakların kendileri ve yürüme mesafesindeki duraklar."""
+    params = {"stations": station_ids, "meters": meters}
+    return [Place(**row) for row in db.fetch("yurume_mesafesi", _WITHIN_WALK, params)]
+
+
+def connected_stations(
+    db: Database, origin_ids: list[int], destination_ids: list[int]
+) -> list[tuple[int, int]]:
+    rows = db.fetch(
+        "bagli_duraklar",
+        _CONNECTED_STATIONS,
+        {"origins": origin_ids, "destinations": destination_ids},
+    )
+    return [(row["origin"], row["destination"]) for row in rows]
+
+
+def direct_routes_between(
+    db: Database, origin_ids: list[int], destination_ids: list[int]
+) -> list[DirectRoute]:
+    rows = db.fetch(
+        "semtler_arasi_hatlar",
+        _DIRECT_ROUTES_BETWEEN,
+        {"origins": origin_ids, "destinations": destination_ids},
     )
     return [DirectRoute(**row) for row in rows]
 

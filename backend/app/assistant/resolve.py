@@ -2,18 +2,38 @@
 
 import re
 from difflib import SequenceMatcher
+from itertools import combinations
+from math import cos, hypot, radians
 
 from .. import queries
 from ..db import TimedDatabase
-from ..models import RouteSummary, StationSummary
+from ..models import Place, RouteSummary, StationSummary
 from ..text import name_variants, normalize
 
+AREA_KM = 10
 SUGGESTIONS = 6  # yazımı benzeyen adlardan en çok bu kadarı önerilir
 MAX_OPTIONS = 30  # aynı adı taşıyan durakların hepsi gösterilir ("Çiftlik" 21 ayrı yerde var)
 
 _STATION_WORDS = re.compile(r"\b(durak|durag|istasyon)\w*|^(binip|inip)\b|\barasi$")
 _NOTHING = re.compile(r"(?!)")
 _ROUTE_WORDS = re.compile(r"\b(hat|hatt|numara|nolu|otobus|sefer)(i|in|inin|li|u|un|unun|leri)?\b")
+
+
+def name_as_asked(db: TimedDatabase, name: str, question: str) -> str:
+    """Modelin eki yanlış yerden kestiği adı sorudan alır: "Bucadan" -> "Bucan" değil "buca".
+
+    Veritabanında aynen bulunan ada dokunulmaz.
+    """
+    words, parts = normalize(question).split(), normalize(name).split()
+    if queries.existing_station_names(db, name_variants(name, _STATION_WORDS)):
+        return name
+    asked = [
+        next((w for w in words if w.startswith(p[: max(3, len(p) - 2)])), p) for p in parts
+    ]
+    variants = name_variants(" ".join(asked), _STATION_WORDS)
+    if known := queries.existing_station_names(db, variants):
+        return next(v for v in variants if v in known)
+    return next((v for v in variants if queries.area_by_name(db, v)), name)
 
 
 def complete_station_name(db: TimedDatabase, name: str, question: str) -> str:
@@ -93,6 +113,86 @@ def find_stations(db: TimedDatabase, name: str) -> list[StationSummary]:
     if len(found) == 1 and not _is_close(wanted, found[0].name):
         return []  # tek aday sorulmadan kabul edilir; uzak bir benzerlik bunun için yetmez
     return found
+
+
+def find_area(db: TimedDatabase, name: str) -> tuple[str, list[Place]] | None:
+    """Ad bir semt mi: "Buca" ya da "Buca ..." diye başlayan duraklar.
+
+    Semt adları kodda yazılı değildir, durak adlarından çıkar.
+    """
+    for variant in name_variants(name, _STATION_WORDS):
+        if places := queries.area_by_name(db, variant):
+            words = places[0].name.split()
+            lengths = range(1, len(words) + 1)
+            proper = (" ".join(words[:n]) for n in lengths)
+            title = next((p for p in proper if normalize(p) == variant), variant)
+            return title, _district(places, variant)
+    return None
+
+
+def _district(places: list[Place], name: str) -> list[Place]:
+    """Hem dağınık durakların hem bir ilçenin adı olan sözde ilçeyi seçer.
+
+    "Çeşme" adlı 14 durak ayrı yerlerdedir ama "Çeşme Terminal", "Çeşme Lale"... bir aradadır;
+    kastedilen orasıdır. "Cumhuriyet ..." durakları da dağınık olduğu için ayrım yapılamaz.
+    """
+    exact = [p for p in places if normalize(p.name) == name]
+    longer = [p for p in places if normalize(p.name) != name]
+    if len(longer) <= len(exact) or not has_far_namesakes(exact):
+        return places
+    middle = _middle(longer)
+    if sum(_distance_km(p, middle) <= AREA_KM for p in longer) < 0.7 * len(longer):
+        return places
+    return [p for p in places if _distance_km(p, middle) <= AREA_KM]
+
+
+def _middle(places: list[Place]) -> Place:
+    lat = sorted(p.lat for p in places)[len(places) // 2]
+    lon = sorted(p.lon for p in places)[len(places) // 2]
+    return Place(id=0, name="", lat=lat, lon=lon)
+
+
+def area_around(db: TimedDatabase, station_id: int) -> list[Place]:
+    """Durağın kendisi ve adı onunla başlayan yakın duraklar."""
+    places = queries.area_around(db, station_id)
+    center = next(p for p in places if p.id == station_id)
+    return [p for p in places if _distance_km(p, center) <= AREA_KM]
+
+
+def has_far_namesakes(places: list[Place]) -> bool:
+    """Aynı adı taşıyan uzak duraklar var mı? "Cumhuriyet" adı ayrı ilçelerde geçer."""
+    return any(
+        normalize(a.name) == normalize(b.name) and _distance_km(a, b) > AREA_KM
+        for a, b in combinations(places, 2)
+    )
+
+
+def _distance_km(a: Place, b: Place) -> float:
+    return hypot((a.lat - b.lat) * 111.3, (a.lon - b.lon) * 111.3 * cos(radians(a.lat)))
+
+
+def origin_and_destination(db: TimedDatabase, question: str) -> tuple[str, str] | None:
+    """"Balçova'dan Üçyol'a" kalıbı: -den ekli ad, ardından -e ekli ad; ikisi de veride olmalı."""
+    words = normalize(question).split()
+
+    def named(end: int, first: int, suffix: str) -> str | None:
+        """words[end] ile biten, eki atılınca bir durağın ya da semtin adı olan en uzun söz."""
+        for start in range(max(first, end - 4), end + 1):
+            text = " ".join(words[start : end + 1])
+            bare = re.sub(rf" ?{suffix}$", "", text)
+            if bare == text or len(bare) < 3:
+                continue
+            for name in (bare, bare[:-1] + "k" if bare.endswith("g") else bare):
+                if queries.area_by_name(db, name):
+                    return name
+        return None
+
+    for i in range(len(words)):
+        if origin := named(i, 0, "n?[dt][ae]n"):
+            for j in range(i + 1, len(words)):
+                if destination := named(j, i + 1, "[yn]?[ae]"):
+                    return origin, destination
+    return None
 
 
 def is_station(db: TimedDatabase, name: str) -> bool:

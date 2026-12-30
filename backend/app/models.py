@@ -5,6 +5,13 @@ from datetime import date, datetime
 from pydantic import BaseModel
 
 
+class Place(BaseModel):
+    id: int
+    name: str
+    lat: float
+    lon: float
+
+
 class StationSummary(BaseModel):
     id: int
     name: str
@@ -93,6 +100,9 @@ class DirectRoute(BaseModel):
     route_type: int
     headsign: str
     stop_count: int  # binilen duraktan sonra inilecek durağa kadar geçilen durak
+    # Semt adıyla sorulduysa binilecek ve inilecek durakların adları.
+    origin: str | None = None
+    destination: str | None = None
 
 
 class FeedInfo(BaseModel):

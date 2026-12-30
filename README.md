@@ -119,6 +119,7 @@ sequenceDiagram
 1. **Anlama.** Model yalnızca hangi fonksiyonun hangi parametreyle çağrılacağını seçer. GTFS verisi
    modele gönderilmez.
 2. **Eşleştirme.** Modelin yazdığı durak adı kullanıcının sözüyle ve veritabanıyla karşılaştırılır.
+   "Balçova'dan Narlıdere'ye" gibi semt sorularında adı o sözle başlayan durakların hepsine bakılır.
    Birden fazla durak uyuyorsa asistan seçim yapmaz, hangisi olduğunu sorar. Süre ("bir buçuk saat")
    ve gün ("pazar günü") da modelin çıkardığı değerle yetinilmeyip sorudan okunur.
 3. **Hesaplama.** Cevap index'li SQL sorgularından gelir ve modelin cümlesi beklenmeden ekrana konur.
@@ -159,7 +160,8 @@ vardır.
 En küçük model hem en doğru hem en hızlı çıktığı için qwen3:1.7b kullanıldı. Talimatlar ve denetim
 kodu geliştirildikten sonra, daha önce sorulmamış 300 yeni soruda asistanın tamamı **286 doğru
 (%95,3)** verdi. Bu sorular kalıplardan üretildiği için gerçek konuşmadan daha düzenlidir. Günlük
-dille yazılmış, geliştirmede hiç kullanılmamış 20 soruda sonuç **15/20** oldu.
+dille yazılmış, geliştirmede hiç kullanılmamış 20 soruda sonuç **15/20** oldu; gerçek kullanıma
+daha yakın olan sayı budur.
 
 Yöntem, soru setleri ve hatalar: [backend/evals/README.md](backend/evals/README.md).
 
@@ -271,6 +273,9 @@ Testler kendi geçici veritabanını kurup siler, uygulamanın verisine dokunmaz
   indirilmelidir; süresi dolunca ana sayfada uyarı çıkar.
 - **Günlük dil.** Dolaylı sorularda ("Bavulla bineceğim, körüklü otobüs mü?") asistan bilmediğini
   söylemek yerine bazen durak sorar. 300 soruluk ölçümde 3 soruda gidiş yönünü ters anladı.
+- **Semtler durak adından bulunur.** "Buca", adı "Buca" ile başlayan duraklar demektir; veride
+  semt sınırı yoktur. Hat bulunamazsa bu durakların 500 metre çevresine de bakılır, semtin daha
+  uzaktaki başka adlı durakları hesaba katılmaz.
 - **Aktarmalı yol tarifi yoktur.** Yalnızca aktarmasız hatlar bulunur.
 - **İZBAN ve vapur yoktur.** Kullanılan üç kaynakta yer almazlar.
 - **Aynı adlı duraklar.** Adı ve hatları aynı olan bazı duraklar listede ayırt edilemez, yalnızca

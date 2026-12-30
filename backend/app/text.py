@@ -26,6 +26,8 @@ def name_variants(name: str, ignored_words: re.Pattern[str]) -> list[str]:
     text = normalize(name)
     bare = " ".join(ignored_words.sub(" ", text).split()) or text
     stripped = [bare[: -len(s)].strip() for s in _SUFFIXES if bare.endswith(s)]
+    # Yumuşayan k: "Konağa" -> "konag" -> "konak"
+    stripped += [s[:-1] + "k" for s in stripped if s.endswith("g")]
     return list(dict.fromkeys([text, bare, *(s for s in stripped if len(s) >= 3)]))
 
 
@@ -39,7 +41,7 @@ def ground_name(name: str, text: str) -> str | None:
     grounded = []
     for part in normalize(name).split():
         if part.isdigit():
-            if part not in words:
+            if not any(re.fullmatch(rf"{part}(y?[ae]|[dt][ae]n?|[iu]|[iu]n)?", w) for w in words):
                 return None
         elif not any(word.startswith(part[: max(3, len(part) - 2)]) for word in words):
             close = get_close_matches(part, words, n=1, cutoff=0.8)

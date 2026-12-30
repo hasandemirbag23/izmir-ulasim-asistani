@@ -107,6 +107,23 @@ def lacks_only_a_name(question: str) -> bool:
     )
 
 
+_OBJECTION = re.compile(
+    r"(nasil|niye|neden|nicin) (yok|olmaz)|(emin|ciddi) mi(sin|siniz)|olamaz|olmaz oyle"
+    r"|(bu )?(yanlis|dogru degil|sacma)|(hayir )?var ama|(gercekten|cidden)( mi)?( yok( mu)?)?"
+    r"|yok mu( gercekten)?|(niye|neden)"
+)
+
+
+def is_objection(question: str) -> bool:
+    """Mesajın tamamı önceki cevaba bir itiraz mı: "nasıl yok", "emin misin"?"""
+    text = without_fillers(normalize(question))
+    return _OBJECTION.fullmatch(text) is not None
+
+
+def may_ask_journey(question: str) -> bool:
+    return _OTHER_TOPIC.search(normalize(question)) is None and refusal(question) != LIVE
+
+
 def is_about_trips(question: str) -> bool:
     text = normalize(question)
     return (

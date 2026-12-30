@@ -182,7 +182,8 @@ def test_modelin_kirptigi_hat_numarasi_sorudan_alinir(db):
 def test_ters_anlasilan_yon_duzeltilir(db):
     model = FakeModel("aktarmasiz_hatlar", baslangic="Şehir Garı", varis="Konak")
     answer = ask(db, model, "Şehir Garı'na Çarşı'dan tek otobüsle gidebilir miyim?")
-    assert answer["result"] is None  # "Konak" soruda yok, kabul edilmez
+    # "Konak" soruda yok, kabul edilmez; yerine soruda geçen durak bulunur.
+    assert (answer["result"]["station"], answer["result"]["destination"]) == ("Çarşı", "Şehir Garı")
     model = FakeModel("aktarmasiz_hatlar", baslangic="Şehir Garı", varis="Çarşı")
     answer = ask(db, model, "Şehir Garı'na Çarşı'dan tek otobüsle gidebilir miyim?")
     assert (answer["result"]["station"], answer["result"]["destination"]) == ("Çarşı", "Şehir Garı")
@@ -351,3 +352,68 @@ def test_veritabani_koparsa_hata_soylenir():
 
     answer = ask(Down(), FakeModel("duraktan_gecen_hatlar", durak="Çarşı"), "Çarşı'dan ne geçer?")
     assert "Veritabanına şu anda ulaşılamıyor" in answer["text"] and "done" in answer
+
+
+def test_semt_adiyla_sorulursa_yakin_duraklara_da_bakilir(db):
+    # "Fuar" durağından Göl'e hat yok, 500 metre ötedeki "Fuar Kapı"dan var.
+    model = FakeModel("aktarmasiz_hatlar", baslangic="Fuar", varis="Göl")
+    answer = ask(db, model, "Fuar'dan Göl'e nasıl giderim?")
+    assert "40 numaralı hat: Fuar Kapı durağından Göl durağına 2 durak" in answer["text"]
+    assert answer["result"]["routes"][0]["origin"] == "Fuar Kapı"
+
+
+def test_adi_benzeyen_uzak_durak_onerilmez(db):
+    model = FakeModel("aktarmasiz_hatlar", baslangic="Göl", varis="Fuar")
+    answer = ask(db, model, "Göl'den Fuar'a nasıl giderim?")
+    assert answer["result"] is None and answer["text"].startswith("Hayır")
+
+
+@pytest.mark.parametrize("name", ["Çarşıda", "Çarşın", "Çarşı"])
+def test_modelin_yanlis_kestigi_ek_sorudan_duzeltilir(db, name):
+    model = FakeModel("duraktan_gecen_hatlar", durak=name)
+    assert ask(db, model, "carsidan hangi hatlar gecer")["result"]["station"] == "Çarşı"
+
+
+def test_semt_adi_durak_sorulmadan_cevaplanir(db):
+    # "Liman" adında durak yok; "Liman Giriş" ve "Liman Çıkış" var.
+    model = FakeModel("aktarmasiz_hatlar", baslangic="Limanda", varis="Göl")
+    answer = ask(db, model, "limandan göle nasıl giderim")
+    assert answer["text"].startswith("Liman ile Göl çevresindeki")
+    assert answer["result"]["routes"][0]["origin"] == "Liman Giriş"
+
+
+def test_modelin_cevirdigi_ad_sorudan_bulunur(db):
+    model = FakeModel("aktarmasiz_hatlar", baslangic="Çarşı", varis="City Garage")
+    answer = ask(db, model, "çarşıdan şehir garına nasıl giderim")
+    assert answer["result"]["destination"] == "Şehir Garı"
+
+
+def test_modelin_yanlis_turde_anladigi_yolculuk(db):
+    for name in ("kapsam_disi", "hat_guzergahi", None):
+        answer = ask(db, FakeModel(name), "Çarşı'dan Şehir Garı'na metro var mı?")
+        assert answer["result"]["destination"].casefold() == "şehir garı"
+
+
+def test_ayri_ilcelerde_gecen_ad_tek_hat_varsa_sorulmaz(db):
+    # İki "Konak" var; Çarşı'ya yalnızca birinden hat gidiyor.
+    model = FakeModel("aktarmasiz_hatlar", baslangic="Konak", varis="Çarşı")
+    assert ask(db, model, "konaktan çarşıya nasıl giderim")["result"]["kind"] == "direct"
+
+
+def test_hat_yoksa_yurume_mesafesine_bakilir(db):
+    # "Pazaryolu"ndan hat geçmiyor, 330 metre ötedeki "Liman Giriş"ten geçiyor.
+    model = FakeModel("aktarmasiz_hatlar", baslangic="Pazaryolu", varis="Göl")
+    answer = ask(db, model, "pazaryolundan göle nasıl giderim")
+    assert answer["result"]["routes"][0]["origin"] == "Liman Giriş"
+
+
+@pytest.mark.parametrize("message", ["nasıl yok", "Emin misin?", "abi yanlış"])
+def test_itiraz_edilince_cevabin_dayanagi_aciklanir(db, message):
+    model = FakeModel("aktarmasiz_hatlar", baslangic="Göl", varis="Fuar")
+    first = ask(db, model, "Göl'den Fuar'a nasıl giderim?")
+    second = ask(db, FakeModel(), message, context=first["done"]["context"])
+    assert "“Göl”, “Fuar”" in second["text"] and "yalnızca aktarmasız" in second["text"].lower()
+
+
+def test_onceki_cevap_yokken_itiraz_kapsam_disidir(db):
+    assert ask(db, FakeModel(), "nasıl yok")["text"] == OUT_OF_SCOPE
