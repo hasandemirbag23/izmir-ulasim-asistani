@@ -105,7 +105,8 @@ def main() -> None:
             )
             right = near and said == [origin, destination]
             outcome = "dogru" if right else "yanlis"
-        elif text.startswith("Hayır"):
+        elif text.startswith("Hayır") or (result and result["kind"] == "transfer"):
+            # Aktarmalı yol da "aktarmasız hat yok" demektir.
             outcome = "yanlis" if there else "dogru"
         else:
             outcome = "sordu" if options else "yanlis"
