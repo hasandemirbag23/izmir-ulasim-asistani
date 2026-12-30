@@ -588,3 +588,10 @@ def test_yanlis_yazilan_durak_duzeltilir(db):
 def test_hat_calisiyor_mu(db):
     answer = ask(db, FakeModel("kapsam_disi"), "bu saatte m1 çalışıyor mu")
     assert answer["result"]["kind"] == "spans"
+
+
+def test_aktarmasiz_hat_varken_yok_denemez():
+    facts = Facts(text="Aktarmasız hat: var\nToplam aktarmasız hat: 1", fallback="yedek")
+    for wrong in ("Aktarmasız hat yok.", "Bir aktarmayla gidebilirsiniz."):
+        with pytest.raises(UnsupportedText):
+            list(verified_stream(facts, [wrong]))

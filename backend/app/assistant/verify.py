@@ -60,6 +60,10 @@ class Checker:
         for claim in ("ertesi", "yarın", "gece yarısı"):
             if claim in text.lower() and claim not in self._text:
                 raise UnsupportedText(claim)
+        # "Aktarmasız hat yok", "bir aktarmayla": sonuç bunu söylemiyorsa yanlış bilgidir.
+        for claim in (r"\byok\b", r"\baktarma(?!s[ıi]z)"):
+            if re.search(claim, text.lower()) and not re.search(claim, self._text):
+                raise UnsupportedText(claim)
         # "Son sefer" iddiası da: iki seferlik listenin ikincisi günün son seferi değildir.
         if re.search(r"\bson sefer", text.lower()) and not re.search(r"\bson\b", self._text):
             raise UnsupportedText("son sefer")

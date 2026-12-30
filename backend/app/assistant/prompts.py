@@ -109,7 +109,8 @@ Toplam aktarmasız hat: 1
 54 | Şirinyer yönü | 6 durak | 14 dakika""",
      "Evet, Egekent 2 durağından Şirinyer durağına aktarmasız giden 1 hat var: "
      "54 numaralı hat, Şirinyer yönüne 6 durak, yaklaşık 14 dakika."),
-    ("""Biniş semti: Egekent
+    ("""Aktarmasız hat: var
+Biniş semti: Egekent
 İniş semti: Şirinyer
 Toplam aktarmasız hat: 5
 En az duraklı: 302 | Egekent Sanayi durağından Şirinyer Pazar durağına | 8 durak | 19 dakika""",
@@ -118,7 +119,7 @@ En az duraklı: 302 | Egekent Sanayi durağından Şirinyer Pazar durağına | 8
      "yaklaşık 19 dakika."),
     ("""Nereden: Egekent
 Nereye: Sanayi
-Aktarmasız hat: yok
+Aktarmasız hat: yok, bir aktarma gerekli
 Önce 302 | Egekent 2 durağından bugün saat 09:14 | Otogar durağında inin
 Yürüyüş | 120 metre
 Sonra 54 | Otogar Giriş durağından saat 09:40 | Sanayi Cami durağına varış 10:05
@@ -129,7 +130,7 @@ Toplam | 51 dakika""",
      "09:40 seferine binin, Sanayi Cami durağına varış 10:05. Toplam 51 dakika."),
     ("""Nereden: Şirinyer
 Nereye: Köprü
-Aktarmasız hat: yok
+Aktarmasız hat: yok, bir aktarma gerekli
 Önce 54 | Şirinyer Pazar durağından yarın saat 07:20 | Çiçek Sokak durağında inin
 Sonra 47 | Çiçek Sokak durağından saat 07:45 | Köprü durağına varış 08:02
 Toplam | 42 dakika""",

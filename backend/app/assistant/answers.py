@@ -203,7 +203,7 @@ def routes_between_areas(origin: str, destination: str, routes: list[DirectRoute
     """Semtler arası hatlar: her hattın biniş ve iniş durağı farklı olabilir, satırda yazılır."""
     best = routes[0]
     return Facts(
-        text=f"Biniş semti: {origin}\nİniş semti: {destination}\n"
+        text=f"Aktarmasız hat: var\nBiniş semti: {origin}\nİniş semti: {destination}\n"
         f"Toplam aktarmasız hat: {len(routes)}\nEn az duraklı: {best.route} | "
         f"{best.origin} durağından {best.destination} durağına | {best.stop_count} durak | "
         f"{best.minutes} dakika",
@@ -228,7 +228,7 @@ def transfer(origin: str, destination: str, best: Transfer, day: str) -> Facts:
     walk = first.destination != second.origin
     on_foot = f" {best.walk_meters} metre yürüyün." if walk else ""
     return Facts(
-        text=f"Nereden: {origin}\nNereye: {destination}\nAktarmasız hat: yok\n"
+        text=f"Nereden: {origin}\nNereye: {destination}\nAktarmasız hat: yok, bir aktarma gerekli\n"
         f"Önce {first.route} | {first.origin} durağından {day} saat {leaves} | "
         f"{first.destination} durağında inin\n"
         + (f"Yürüyüş | {best.walk_meters} metre\n" if walk else "")
@@ -245,8 +245,10 @@ def transfer(origin: str, destination: str, best: Transfer, day: str) -> Facts:
             Record(changes, (second.route,)),
             Record(arrives, (second.route,)),
         ],
-        required=(first.origin, f"{first.destination} durağında in", second.origin,
-                  second.destination, leaves, changes, arrives, first.route, second.route),
+        required=(
+            "aktarmasız hat yok", first.origin, f"{first.destination} durağında in", leaves,
+            second.origin, second.destination, changes, arrives, first.route, second.route,
+        ),
     )
 
 
