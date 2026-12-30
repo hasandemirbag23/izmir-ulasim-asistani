@@ -1,0 +1,285 @@
+"""Uygulamanın bütün SQL sorguları. Web arayüzü de asistan da bu fonksiyonları kullanır."""
+
+from datetime import date, datetime
+
+from .db import Database
+from .models import (
+    Departure,
+    DirectRoute,
+    FeedInfo,
+    RouteDetail,
+    RouteDirection,
+    RouteStop,
+    RouteSummary,
+    ServiceSpan,
+    StationDetail,
+    StationRoute,
+    StationSummary,
+    StopPoint,
+)
+from .service_time import service_windows, to_datetime
+
+# Sıralama: tam eşleşme, adın başı, adın içi, en son yazım benzerliği.
+_SEARCH_STATIONS = """
+WITH q AS (SELECT normalize_tr(%(text)s) AS text),
+found AS (
+    SELECT s.id, s.name, s.lat, s.lon,
+           (s.search_name = q.text) AS exact,
+           (s.search_name LIKE q.text || '%%') AS prefix,
+           (s.search_name LIKE '%%' || q.text || '%%') AS contains,
+           similarity(s.search_name, q.text) AS score,
+           (SELECT count(*) FROM stops p WHERE p.station_id = s.id) AS stop_count
+    FROM stations s, q
+    WHERE q.text <> ''
+      AND (s.search_name LIKE '%%' || q.text || '%%' OR s.search_name %% q.text)
+    ORDER BY exact DESC, prefix DESC, contains DESC, score DESC, stop_count DESC, s.id
+    LIMIT %(limit)s
+)
+SELECT f.id, f.name, f.lat, f.lon, r.route_types, r.routes
+FROM found f
+CROSS JOIN LATERAL (
+    SELECT coalesce(array_agg(DISTINCT r.route_type), '{}') AS route_types,
+           coalesce(array_agg(DISTINCT r.label), '{}') AS routes
+    FROM routes r
+    WHERE r.id IN (
+        SELECT t.route_id
+        FROM stops p
+        JOIN stop_times st ON st.stop_id = p.id
+        JOIN trips t ON t.id = st.trip_id
+        WHERE p.station_id = f.id
+    )
+) r
+ORDER BY f.exact DESC, f.prefix DESC, f.contains DESC, f.score DESC, f.stop_count DESC, f.id
+"""
+
+_STATION_STOPS = "SELECT id, name, lat, lon FROM stops WHERE station_id = %(station)s ORDER BY id"
+
+_STATION_ROUTES = """
+SELECT r.id, r.label, r.long_name, r.route_type, r.color, x.direction, x.headsign
+FROM (
+    SELECT t.route_id, t.direction, mode() WITHIN GROUP (ORDER BY t.headsign) AS headsign
+    FROM stops p
+    JOIN stop_times st ON st.stop_id = p.id
+    JOIN trips t ON t.id = st.trip_id
+    WHERE p.station_id = %(station)s
+    GROUP BY t.route_id, t.direction
+) x
+JOIN routes r ON r.id = x.route_id
+ORDER BY r.route_type, length(r.label), r.label, x.direction
+"""
+
+# Aynı istasyonda iki kez duran sefer bir kez gösterilir (DISTINCT ON).
+# EXISTS: seferin bundan sonra başka bir istasyona gitmediği, yani yolcu almadığı
+# son durağı listeye girmez.
+_DEPARTURES = """
+WITH windows AS (
+    SELECT * FROM unnest(%(days)s::date[], %(from_secs)s::int[], %(to_secs)s::int[])
+        AS w(day, from_secs, to_secs)
+),
+found AS (
+    SELECT DISTINCT ON (w.day, st.trip_id)
+           w.day, st.departure_secs, st.departure_secs - w.from_secs AS wait_secs,
+           t.route_id, t.headsign
+    FROM windows w
+    CROSS JOIN stops p
+    JOIN stop_times st
+      ON st.stop_id = p.id AND st.departure_secs BETWEEN w.from_secs AND w.to_secs
+    JOIN trips t ON t.id = st.trip_id
+    WHERE p.station_id = %(station)s
+      AND t.service_id IN (SELECT active_services(w.day))
+      AND (%(route)s::int IS NULL OR t.route_id = %(route)s)
+      AND EXISTS (
+          SELECT 1 FROM stop_times later JOIN stops lp ON lp.id = later.stop_id
+          WHERE later.trip_id = st.trip_id AND later.stop_sequence > st.stop_sequence
+            AND lp.station_id <> p.station_id
+      )
+    ORDER BY w.day, st.trip_id, st.departure_secs
+)
+SELECT f.day, f.departure_secs, f.wait_secs, f.route_id, f.headsign, r.label, r.route_type
+FROM found f
+JOIN routes r ON r.id = f.route_id
+ORDER BY f.wait_secs, length(r.label), r.label, f.headsign
+LIMIT %(limit)s
+"""
+
+_SEARCH_ROUTES = """
+WITH q AS (SELECT normalize_tr(%(text)s) AS text)
+SELECT r.id, r.label, r.long_name, r.route_type, r.color
+FROM routes r, q
+WHERE q.text <> ''
+  AND (r.search_name LIKE '%%' || q.text || '%%' OR q.text <%% r.search_name)
+ORDER BY (normalize_tr(r.label) = q.text) DESC,
+         (r.search_name LIKE q.text || '%%') DESC,
+         word_similarity(q.text, r.search_name) DESC,
+         length(r.label), r.label
+LIMIT %(limit)s
+"""
+
+_ROUTE = "SELECT id, label, long_name, route_type, color FROM routes WHERE id = %(route)s"
+
+_ROUTE_SPANS = """
+SELECT direction, mode() WITHIN GROUP (ORDER BY headsign) AS headsign,
+       min(departure_secs) AS first_secs, max(departure_secs) AS last_secs,
+       count(*) AS trip_count
+FROM trips
+WHERE route_id = %(route)s AND service_id IN (SELECT active_services(%(day)s))
+GROUP BY direction
+ORDER BY direction
+"""
+
+# Her yön için en çok sefer yapılan güzergâhtan bir örnek sefer seçilir.
+_ROUTE_DIRECTIONS = """
+SELECT DISTINCT ON (direction) direction, headsign, min(id) AS trip_id, shape_id
+FROM trips
+WHERE route_id = %(route)s
+GROUP BY direction, headsign, shape_id, last_sequence
+ORDER BY direction, count(*) DESC, trip_id
+"""
+
+_TRIP_STOPS = """
+SELECT p.station_id, p.name, p.lat, p.lon
+FROM stop_times st JOIN stops p ON p.id = st.stop_id
+WHERE st.trip_id = %(trip)s
+ORDER BY st.stop_sequence
+"""
+
+_SHAPE = "SELECT points FROM shapes WHERE id = %(shape)s"
+
+_DIRECT_ROUTES = """
+SELECT r.id AS route_id, r.label AS route, r.route_type, x.headsign, x.stop_count
+FROM (
+    SELECT t.route_id, t.direction,
+           mode() WITHIN GROUP (ORDER BY t.headsign) AS headsign,
+           min(b.stop_sequence - a.stop_sequence) AS stop_count
+    FROM stops pa
+    JOIN stop_times a ON a.stop_id = pa.id
+    JOIN stop_times b ON b.trip_id = a.trip_id AND b.stop_sequence > a.stop_sequence
+    JOIN stops pb ON pb.id = b.stop_id
+    JOIN trips t ON t.id = a.trip_id
+    WHERE pa.station_id = %(origin)s AND pb.station_id = %(destination)s
+    GROUP BY t.route_id, t.direction
+) x
+JOIN routes r ON r.id = x.route_id
+ORDER BY x.stop_count, length(r.label), r.label
+"""
+
+_FEEDS = """
+SELECT f.name, f.url, f.downloaded_on,
+       least(min(s.start_date), min(e.date)) AS valid_from,
+       greatest(max(s.end_date), max(e.date)) AS valid_until
+FROM feeds f
+JOIN services s ON s.feed_id = f.id
+LEFT JOIN service_exceptions e ON e.service_id = s.id
+GROUP BY f.id
+ORDER BY f.id
+"""
+
+
+def search_stations(db: Database, text: str, limit: int = 10) -> list[StationSummary]:
+    rows = db.fetch("durak_ara", _SEARCH_STATIONS, {"text": text, "limit": limit})
+    return [StationSummary(**row) for row in rows]
+
+
+def get_station(db: Database, station_id: int) -> StationDetail | None:
+    stops = db.fetch("istasyon_duraklari", _STATION_STOPS, {"station": station_id})
+    if not stops:
+        return None
+    return StationDetail(
+        id=station_id,
+        name=stops[0]["name"],
+        lat=sum(s["lat"] for s in stops) / len(stops),
+        lon=sum(s["lon"] for s in stops) / len(stops),
+        stops=[StopPoint(**s) for s in stops],
+        routes=station_routes(db, station_id),
+    )
+
+
+def station_routes(db: Database, station_id: int) -> list[StationRoute]:
+    rows = db.fetch("duraktan_gecen_hatlar", _STATION_ROUTES, {"station": station_id})
+    return [StationRoute(**row) for row in rows]
+
+
+def upcoming_departures(
+    db: Database,
+    station_id: int,
+    now: datetime,
+    minutes: int,
+    route_id: int | None = None,
+    limit: int = 50,
+) -> list[Departure]:
+    windows = service_windows(now, minutes)
+    rows = db.fetch(
+        "yaklasan_seferler",
+        _DEPARTURES,
+        {
+            "station": station_id,
+            "route": route_id,
+            "days": [w.day for w in windows],
+            "from_secs": [w.from_secs for w in windows],
+            "to_secs": [w.to_secs for w in windows],
+            "limit": limit,
+        },
+    )
+    return [
+        Departure(
+            route_id=row["route_id"],
+            route=row["label"],
+            route_type=row["route_type"],
+            headsign=row["headsign"],
+            departs_at=to_datetime(row["day"], row["departure_secs"]),
+            wait_minutes=row["wait_secs"] // 60,
+        )
+        for row in rows
+    ]
+
+
+def search_routes(db: Database, text: str, limit: int = 10) -> list[RouteSummary]:
+    rows = db.fetch("hat_ara", _SEARCH_ROUTES, {"text": text, "limit": limit})
+    return [RouteSummary(**row) for row in rows]
+
+
+def route_spans(db: Database, route_id: int, day: date) -> list[ServiceSpan]:
+    """Hattın verilen gündeki ilk ve son seferi. Son sefer ertesi güne sarkabilir."""
+    rows = db.fetch("hat_ilk_son_sefer", _ROUTE_SPANS, {"route": route_id, "day": day})
+    return [
+        ServiceSpan(
+            direction=row["direction"],
+            headsign=row["headsign"],
+            first=to_datetime(day, row["first_secs"]),
+            last=to_datetime(day, row["last_secs"]),
+            trip_count=row["trip_count"],
+        )
+        for row in rows
+    ]
+
+
+def get_route(db: Database, route_id: int, day: date) -> RouteDetail | None:
+    route = db.fetch("hat", _ROUTE, {"route": route_id})
+    if not route:
+        return None
+    spans = {span.direction: span for span in route_spans(db, route_id, day)}
+    directions = []
+    for row in db.fetch("hat_yonleri", _ROUTE_DIRECTIONS, {"route": route_id}):
+        stops = db.fetch("sefer_duraklari", _TRIP_STOPS, {"trip": row["trip_id"]})
+        shape = db.fetch("hat_cizgisi", _SHAPE, {"shape": row["shape_id"]})
+        directions.append(
+            RouteDirection(
+                direction=row["direction"],
+                headsign=row["headsign"],
+                stops=[RouteStop(**stop) for stop in stops],
+                shape=shape[0]["points"] if shape else None,
+                today=spans.get(row["direction"]),
+            )
+        )
+    return RouteDetail(**route[0], day=day, directions=directions)
+
+
+def direct_routes(db: Database, origin_id: int, destination_id: int) -> list[DirectRoute]:
+    rows = db.fetch(
+        "aktarmasiz_hatlar", _DIRECT_ROUTES, {"origin": origin_id, "destination": destination_id}
+    )
+    return [DirectRoute(**row) for row in rows]
+
+
+def feeds(db: Database) -> list[FeedInfo]:
+    return [FeedInfo(**row) for row in db.fetch("veri_kaynaklari", _FEEDS)]

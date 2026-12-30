@@ -1,0 +1,98 @@
+"""API'nin ve asistan fonksiyonlarının döndürdüğü veri tipleri."""
+
+from datetime import date, datetime
+
+from pydantic import BaseModel
+
+
+class StationSummary(BaseModel):
+    id: int
+    name: str
+    lat: float
+    lon: float
+    route_types: list[int]
+    routes: list[str]  # hat numaraları; aynı adlı istasyonları ayırt etmeye yarar
+
+
+class RouteSummary(BaseModel):
+    id: int
+    label: str
+    long_name: str
+    route_type: int
+    color: str | None
+
+
+class StationRoute(RouteSummary):
+    direction: int
+    headsign: str
+
+
+class StopPoint(BaseModel):
+    id: int
+    name: str
+    lat: float
+    lon: float
+
+
+class StationDetail(BaseModel):
+    id: int
+    name: str
+    lat: float
+    lon: float
+    stops: list[StopPoint]
+    routes: list[StationRoute]
+
+
+class Departure(BaseModel):
+    route_id: int
+    route: str
+    route_type: int
+    headsign: str
+    departs_at: datetime
+    wait_minutes: int
+
+
+class RouteStop(BaseModel):
+    station_id: int
+    name: str
+    lat: float
+    lon: float
+
+
+class ServiceSpan(BaseModel):
+    """Bir yönün verilen gündeki ilk ve son seferi (ilk duraktan kalkış)."""
+
+    direction: int
+    headsign: str
+    first: datetime
+    last: datetime
+    trip_count: int
+
+
+class RouteDirection(BaseModel):
+    direction: int
+    headsign: str
+    stops: list[RouteStop]
+    shape: list[tuple[float, float]] | None
+    today: ServiceSpan | None
+
+
+class RouteDetail(RouteSummary):
+    day: date
+    directions: list[RouteDirection]
+
+
+class DirectRoute(BaseModel):
+    route_id: int
+    route: str
+    route_type: int
+    headsign: str
+    stop_count: int  # binilen duraktan sonra inilecek durağa kadar geçilen durak
+
+
+class FeedInfo(BaseModel):
+    name: str
+    url: str
+    downloaded_on: date | None
+    valid_from: date
+    valid_until: date
