@@ -33,7 +33,7 @@ function Layout() {
     <div className={hasPlace ? 'app app--place' : 'app'}>
       <header className="top">
         <Link to="/" className="brand">
-          İzmir ulaşım
+          <span>İzmir</span> ulaşım
         </Link>
         <nav aria-label="Ana menü">
           <NavLink to="/" end>
