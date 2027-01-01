@@ -278,15 +278,17 @@ Testler kendi geçici veritabanını kurup siler, uygulamanın verisine dokunmaz
 ## Bilinen eksikler
 
 - **Saatler tarifeye göredir.** Canlı araç konumu ve gecikme bilgisi yoktur.
-- **Resmî tatiller.** Yayınlanan üç kaynakta da `calendar_dates` boştur. Kod bu dosyayı destekler ve
-  testleri vardır, ama 1 Ocak gibi günler veride sıradan bir gün olarak görünür.
+- **Resmî tatiller.** `calendar_dates` metro ve tramvay verisinde boştur, ESHOT verisinde hiç
+  yoktur. Kod bu dosyayı destekler ve testleri vardır, ama 1 Ocak gibi günler veride sıradan bir
+  gün olarak görünür.
 - **Gece yarısı seferleri.** ESHOT gece yarısından hemen sonraki seferleri o günün başına yazıyor.
   Bu yüzden bazı hatlarda "ilk sefer" sabah değil 00:00 görünür (örneğin 72, İşçievleri yönü).
 - **Yolculuk süresi tarifeden gelir.** Duraklar arası süre gün içindeki ortancadır, trafiği bilmez.
 - **Yazım hatası.** Tek harflik yanlışlar ("bornva") düzeltilir. Daha bozuk yazımda ya da birden
   fazla ad uyuyorsa benzer duraklar önerilir.
-- **Verinin süresi.** ESHOT tarifesi 13 Şubat 2027'ye kadar geçerlidir. Sonrasında veri yeniden
-  indirilmelidir; süresi dolunca ana sayfada uyarı çıkar.
+- **Verinin süresi.** İndirilen ESHOT verisinde otobüs seferi bulunan son gün 7 Şubat 2027'dir.
+  Sonrası için veri `--indir` ile yenilenmelidir. Ana sayfadaki uyarı, dosyadaki son tarih olan
+  13 Şubat geçince çıkar.
 - **Günlük dil.** Dolaylı sorularda ("Bavulla bineceğim, körüklü otobüs mü?") asistan bilmediğini
   söylemek yerine bazen durak sorar.
 - **Semtler durak adından bulunur.** "Buca", adı "Buca" ile başlayan duraklar demektir; veride
