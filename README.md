@@ -1,6 +1,6 @@
 # İzmir toplu taşıma asistanı
 
-**Tanıtım videosu:** (eklenecek)
+**Tanıtım videosu:** [Videoyu izle (19 dakika)](https://drive.google.com/file/d/1XI64SzxQNgx18OaVViBIKDXugpC6z8bC/view?usp=sharing)
 
 İzmir'in otobüs, metro ve tramvay tarifelerinde durak ve hat aranabilen, Türkçe soru sorulabilen
 bir web uygulaması. Dil modeli tamamen bilgisayarda çalışır; ücretli ya da uzak bir yapay zekâ
